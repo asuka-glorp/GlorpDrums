@@ -12,12 +12,26 @@
 #include "../core/GlorpKit.h"
 #include "../core/GlorpKitWriter.h"
 
+#include <atomic>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace glorp
 {
+
+struct WavHeaderInfo
+{
+    bool valid = false;
+    int numChannels = 1;
+    int sampleRate = 48000;
+    int bitsPerSample = 24;
+    int64_t fileSizeBytes = 0;
+};
+
+/// Fast header-only WAV probe (reads RIFF/fmt chunk without decoding audio).
+WavHeaderInfo probeWavHeader(const std::string &filePath);
 
 struct EditableMicSample
 {
@@ -28,6 +42,7 @@ struct EditableMicSample
     int64_t archiveOffset = -1;
     int64_t archiveLength = -1;
     int fileChannel = 0; // 0-based
+    int wavChannels = 1; // 1 = mono, 2 = stereo
 };
 
 struct EditableHit
@@ -37,6 +52,9 @@ struct EditableHit
     int velocityLayerIndex = -1;
     int roundRobinIndex = -1;
     std::vector<EditableMicSample> micSamples;
+
+    EditableMicSample *findMicSample(const std::string &micName);
+    const EditableMicSample *findMicSample(const std::string &micName) const;
 };
 
 struct EditableZone
@@ -45,10 +63,17 @@ struct EditableZone
     std::string graphicId;
     int note = 36;
     int altNote = -1;
+    std::vector<int> extraNotes;
     int numVelocityLayers = 5;
     int numRoundRobins = 4;
     std::vector<GlorpChokeTarget> chokes;
     std::vector<EditableHit> hits;
+
+    std::vector<int> getAllNotes() const;
+    void setNotesList(const std::vector<int> &allNotes);
+    void addMidiNote(int midiNote);
+    void removeMidiNote(int midiNote);
+    void replacePrimaryMidiNote(int midiNote);
 };
 
 struct EditablePiece
@@ -103,6 +128,43 @@ struct ParsedSampleInfo
 
 ParsedSampleInfo parseSampleFilename(const std::string &filenameOrPath);
 
+struct ExportProgress
+{
+    int currentFile = 0;
+    int totalFiles = 0;
+    int64_t bytesWritten = 0;
+    int64_t estimatedTotalBytes = 0;
+    std::string currentItem;
+};
+
+struct KitAuditIssue
+{
+    enum class Severity
+    {
+        info,
+        warning,
+        error
+    };
+    Severity severity = Severity::warning;
+    std::string category;
+    std::string message;
+    int pieceIndex = -1;
+    int zoneIndex = -1;
+};
+
+struct KitAuditReport
+{
+    int pieceCount = 0;
+    int zoneCount = 0;
+    int hitCount = 0;
+    int totalSampleFiles = 0;
+    int missingFileCount = 0;
+    int incompleteHitCount = 0;
+    int duplicateNoteCount = 0;
+    int64_t estimatedArchiveBytes = 0;
+    std::vector<KitAuditIssue> issues;
+};
+
 class GlorpKitProject
 {
   public:
@@ -111,12 +173,13 @@ class GlorpKitProject
     // -- Kit-wide Metadata & Visual Settings ---------------------------------
     std::string title = "Custom Birch Studio";
     std::string author = "GlorpDrums User";
-    std::string version = "2.0";
+    std::string version = "3.0";
     std::string license = "CC-BY-4.0";
     std::string description = "Custom drumkit created in GlorpKit Studio";
     std::string hitGlowColor = "#ff8200"; // Kit-wide hit glow hex color
     int sampleRate = 48000;
     std::string loadedFilePath;
+    std::string projectFilePath;
 
     std::vector<GlorpMic> mics;
     std::vector<EditablePiece> pieces;
@@ -208,12 +271,36 @@ class GlorpKitProject
 
     bool openGlorpKitArchive(const std::string &archivePath, std::string &outError);
     bool importDrumGizmoXml(const std::string &drumkitXmlPath, std::string &outError);
-    bool exportToGlorpKit(const std::string &outputArchivePath, std::string &outError) const;
+    bool exportToGlorpKit(const std::string &outputArchivePath,
+                          std::string &outError,
+                          std::function<void(const ExportProgress &)> onProgress = nullptr,
+                          const std::atomic<bool> *cancelFlag = nullptr) const;
+    bool saveProjectFile(const std::string &projPath, std::string &outError) const;
+    bool loadProjectFile(const std::string &projPath, std::string &outError);
     bool relinkSamplesFromDirectory(const std::string &directoryPath);
 
     /// Builds a playable DrumKit in memory so the editor's Sampler can audition hits live.
     DrumKit buildRuntimeDrumKit() const;
+    /// Ultra-fast runtime DrumKit containing only one active zone (preserves all kit mic indices).
+    DrumKit buildSingleZoneRuntimeDrumKit(int pieceIndex, int zoneIndex) const;
     int getSamplerIndexForZone(int pieceIndex, int zoneIndex) const;
+
+    // -- Scoped Mic Helpers --------------------------------------------------
+    int findMicIndex(const std::string &micName) const;
+    int findOrCreateMic(const std::string &name,
+                        const std::string &title = "",
+                        const std::string &scope = "shared",
+                        const std::string &ownerPieceId = "",
+                        bool stereo = false);
+    std::vector<int> getSharedMicIndices() const;
+    std::vector<int> getPieceLocalMicIndices(const std::string &pieceId) const;
+    std::vector<int> getRelevantMicIndicesForPiece(int pieceIndex) const;
+    int countSamplesUsingMic(const std::string &micName) const;
+    int countZoneHitsWithMic(int pieceIndex, int zoneIndex, const std::string &micName) const;
+    void autoAssignDawBusesByGroup();
+
+    /// Scans the project for missing WAVs, incomplete multi-mic hits, duplicate MIDI notes, and size.
+    KitAuditReport auditKit() const;
 
     // -- Piece, Mic & Zone Management ----------------------------------------
     bool renamePiece(int pieceIndex, const std::string &newName, const std::string &newId = "");

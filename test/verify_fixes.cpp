@@ -1410,6 +1410,7 @@ int main()
         // 19.1 Verify piece coordinate mapping and dragging
         glorp::GlorpKitEditorComponent editor (false);
         editor.setTutorialVisible (false, 0);
+        editor.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::stage);
         editor.setSize (1280, 800);
         auto& proj = editor.getProject();
         proj.createNewBlankKit();
@@ -1441,6 +1442,7 @@ int main()
         VERIFY_CHECK (cv.contains (draggedBounds.getCentre()));
 
         // 19.2 Verify Zone Horizontal Scrolling for multi-zone instruments (e.g. hihat with 8 zones)
+        editor.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::samples);
         int hhIdx = proj.addPiece ("Hi-Hat Custom", "hihat");
         auto& hhPiece = proj.pieces[(size_t) hhIdx];
         hhPiece.zones.clear();
@@ -2420,6 +2422,684 @@ int main()
         pSampler.setMultiOutMode (true);
         masterParam->setValueNotifyingHost (origMaster);
         std::cout << "-> Section 26 Master Volume Knob (masterLevel) Audio Output Scaling: PASSED!\n";
+    }
+
+    // 27. Multi-Note per Instrument Zone & Simplified Raw Mixer Verification
+    {
+        std::cout << "Testing Section 27: Multi-Note per Instrument Zone & Simplified Raw Mixer...\n";
+
+        auto& midiMap = processor.getMidiMap();
+        std::unique_ptr<juce::XmlElement> savedXml (midiMap.exportXml());
+
+        const int instIdx = 0;
+        const int origNote = midiMap.noteForInstrument (instIdx);
+        VERIFY_CHECK (origNote >= 0);
+
+        // 1. Add a second MIDI note to the same instrument zone (additive assignNote)
+        const int secondNote = (origNote == 70) ? 71 : 70;
+        const int thirdNote = (origNote == 72) ? 73 : 72;
+        midiMap.assignNote (secondNote, instIdx, true);
+
+        auto notes = midiMap.notesForInstrument (instIdx);
+        VERIFY_CHECK (notes.size() == 2);
+        VERIFY_CHECK (midiMap.instrumentForNote (origNote) == instIdx);
+        VERIFY_CHECK (midiMap.instrumentForNote (secondNote) == instIdx);
+
+        // 2. MIDI Learn with "addnote<idx>" adds a third note without clobbering existing notes
+        processor.prepareToPlay (44100.0, 512);
+        processor.getSampler().setMultiOutMode (false);
+        midiMap.beginLearn ("addnote" + std::to_string (instIdx), true);
+        VERIFY_CHECK (midiMap.isLearning());
+
+        juce::AudioBuffer<float> audioBuf (std::max (32, processor.getTotalNumOutputChannels()), 512);
+        audioBuf.clear();
+        juce::MidiBuffer addLearnMidi;
+        addLearnMidi.addEvent (juce::MidiMessage::noteOn (10, thirdNote, (juce::uint8) 110), 0);
+        processor.processBlock (audioBuf, addLearnMidi);
+
+        VERIFY_CHECK (! midiMap.isLearning());
+        notes = midiMap.notesForInstrument (instIdx);
+        VERIFY_CHECK (notes.size() == 3);
+        VERIFY_CHECK (midiMap.instrumentForNote (thirdNote) == instIdx);
+        VERIFY_CHECK (midiMap.controlForMessage (thirdNote, true, 11).isEmpty());
+
+        // 3. replacePrimaryNote replaces ONLY the first note, keeping extra notes intact
+        const int newPrimary = (origNote == 74) ? 75 : 74;
+        midiMap.replacePrimaryNote (newPrimary, instIdx, true);
+        notes = midiMap.notesForInstrument (instIdx);
+        VERIFY_CHECK (notes.size() == 3);
+        VERIFY_CHECK (midiMap.noteForInstrument (instIdx) == newPrimary);
+        VERIFY_CHECK (midiMap.instrumentForNote (origNote) == -1);
+        VERIFY_CHECK (midiMap.instrumentForNote (newPrimary) == instIdx);
+        VERIFY_CHECK (midiMap.instrumentForNote (secondNote) == instIdx);
+        VERIFY_CHECK (midiMap.instrumentForNote (thirdNote) == instIdx);
+
+        // 4. Both primary and secondary notes trigger audio independently
+        auto triggerPeak = [&](int midiNote) -> float
+        {
+            processor.getSampler().allNotesOff();
+            audioBuf.clear();
+            juce::MidiBuffer m;
+            m.addEvent (juce::MidiMessage::noteOn (10, midiNote, (juce::uint8) 115), 0);
+            processor.processBlock (audioBuf, m);
+            float p = std::max (audioBuf.getMagnitude (0, 0, 512), audioBuf.getMagnitude (1, 0, 512));
+            audioBuf.clear();
+            juce::MidiBuffer empty;
+            processor.processBlock (audioBuf, empty);
+            p = std::max (p, std::max (audioBuf.getMagnitude (0, 0, 512), audioBuf.getMagnitude (1, 0, 512)));
+            return p;
+        };
+
+        VERIFY_CHECK (triggerPeak (newPrimary) > 0.005f);
+        VERIFY_CHECK (triggerPeak (secondNote) > 0.005f);
+        VERIFY_CHECK (triggerPeak (thirdNote) > 0.005f);
+
+        // 5. XML round-trip preserves all assigned notes for the instrument zone
+        std::unique_ptr<juce::XmlElement> multiXml (midiMap.exportXml());
+        VERIFY_CHECK (multiXml != nullptr);
+        midiMap.removeNote (secondNote);
+        midiMap.removeNote (thirdNote);
+        VERIFY_CHECK (midiMap.notesForInstrument (instIdx).size() == 1);
+
+        midiMap.importXml (*multiXml);
+        notes = midiMap.notesForInstrument (instIdx);
+        VERIFY_CHECK (notes.size() == 3);
+        VERIFY_CHECK (midiMap.instrumentForNote (newPrimary) == instIdx);
+        VERIFY_CHECK (midiMap.instrumentForNote (secondNote) == instIdx);
+        VERIFY_CHECK (midiMap.instrumentForNote (thirdNote) == instIdx);
+
+        // 6. Render Minimal Dark Home with multi-note chips visible for visual verification
+        {
+            const int origThemeIdx = processor.getSettings().themeIndex;
+            auto editor = std::make_unique<glorp::Editor> (processor);
+            editor->setSize (1180, 860);
+            editor->applyTheme (glorp::Theme::byIndex (4));
+
+            juce::Image img (juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true);
+            juce::Graphics g (img);
+            editor->paintEntireComponent (g, false);
+            juce::File out ("/home/servandoc/.gemini/antigravity/brain/cf30153d-b421-4187-8ed5-1bdf793c8e28/live_minimal_dark_multinote.png");
+            out.deleteFile();
+            if (auto fos = std::unique_ptr<juce::FileOutputStream> (out.createOutputStream()))
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream (img, *fos);
+            }
+
+            // Also verify MixerView::resetAllToUnity()
+            auto& pSampler = processor.getSampler();
+            if (pSampler.numKitChannels() > 0)
+            {
+                auto mp = pSampler.getMicStripParams (0);
+                mp.level = 0.25f;
+                mp.pan = -0.6f;
+                mp.mute = true;
+                mp.phaseInvert = true;
+                pSampler.setMicStripParams (0, mp);
+
+                auto masterP = pSampler.getMasterStripParams();
+                masterP.level = 0.4f;
+                pSampler.setMasterStripParams (masterP);
+
+                if (auto* mv = editor->getMixerView())
+                    mv->resetAllToUnity();
+
+                VERIFY_CHECK (std::abs (pSampler.getMicStripParams (0).level - 1.0f) < 1.0e-5f);
+                VERIFY_CHECK (std::abs (pSampler.getMicStripParams (0).pan) < 1.0e-5f);
+                VERIFY_CHECK (! pSampler.getMicStripParams (0).mute);
+                VERIFY_CHECK (! pSampler.getMicStripParams (0).phaseInvert);
+                VERIFY_CHECK (std::abs (pSampler.getMasterStripParams().level - 1.0f) < 1.0e-5f);
+            }
+
+            editor->applyTheme (glorp::Theme::byIndex (origThemeIdx));
+        }
+
+        // 7. Verify raw mixer defaults (no FX / EQ / Limiter / Reverb coloration by default)
+        {
+            glorp::MicStripParams defaultMic;
+            glorp::MasterStripParams defaultMaster;
+            VERIFY_CHECK (! defaultMic.fxEnabled);
+            VERIFY_CHECK (! defaultMic.eqEnabled);
+            VERIFY_CHECK (! defaultMaster.limiterEnabled);
+            VERIFY_CHECK (std::abs (defaultMaster.reverbReturn) < 1.0e-5f);
+        }
+
+        // 8. Verify phase invert cleanly flips sample polarity & raw path has zero nonlinear coloration
+        //    In GlorpDemoKit, OHL (mic 0 -> L) and OHR (mic 1 -> R) play the exact same mono WAV:
+        //    in-phase: L == R (|L - R| == 0); with OHR phase-inverted: L == -R (|L + R| == 0)!
+        if (processor.getSampler().numMicStrips() >= 2)
+        {
+            auto& pSampler = processor.getSampler();
+            auto m0 = pSampler.getMicStripParams (0);
+            auto m1 = pSampler.getMicStripParams (1);
+            m0.level = 1.0f;
+            m0.pan = -1.0f;
+            m0.phaseInvert = false;
+            m1.level = 1.0f;
+            m1.pan = 1.0f;
+            m1.phaseInvert = false;
+            pSampler.setMicStripParams (0, m0);
+            pSampler.setMicStripParams (1, m1);
+
+            auto measureLR = [&](float& peakL, float& diffMax, float& sumMax)
+            {
+                pSampler.allNotesOff();
+                juce::AudioBuffer<float> b (std::max (32, processor.getTotalNumOutputChannels()), 512);
+                b.clear();
+                juce::MidiBuffer m;
+                m.addEvent (juce::MidiMessage::noteOn (10, newPrimary, (juce::uint8) 127), 0);
+                processor.processBlock (b, m);
+                peakL = diffMax = sumMax = 0.0f;
+                for (int s = 0; s < 512; ++s)
+                {
+                    const float l = b.getSample (0, s);
+                    const float r = b.getSample (1, s);
+                    peakL = std::max (peakL, std::abs (l));
+                    diffMax = std::max (diffMax, std::abs (l - r));
+                    sumMax = std::max (sumMax, std::abs (l + r));
+                }
+            };
+
+            float peakL = 0.0f, diffMax = 0.0f, sumMax = 0.0f;
+            measureLR (peakL, diffMax, sumMax);
+            VERIFY_CHECK (peakL > 0.001f);
+            VERIFY_CHECK (diffMax < 1.0e-5f);
+
+            m1.phaseInvert = true;
+            pSampler.setMicStripParams (1, m1);
+            measureLR (peakL, diffMax, sumMax);
+            VERIFY_CHECK (peakL > 0.001f);
+            VERIFY_CHECK (sumMax < 1.0e-5f);
+
+            m1.phaseInvert = false;
+            pSampler.setMicStripParams (1, m1);
+        }
+
+        // Restore original MIDI map
+        if (savedXml != nullptr)
+            midiMap.importXml (*savedXml);
+        processor.getSampler().setMultiOutMode (true);
+        std::cout << "-> Section 27 Multi-Note per Instrument Zone & Simplified Raw Mixer: PASSED!\n";
+    }
+
+    // 28. GlorpKit Studio v3.0: Shared/Close Stereo Mics, Multi-Mic Merging, Smart Folder Importer, .glorpproj & Minimal 4-Tab UI
+    {
+        std::cout << "Testing Section 28: GlorpKit Studio v3.0 Rework...\n";
+
+        const juce::File tmpRoot = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                                       .getChildFile ("glorp_v3_verify_" + juce::String (juce::Random::getSystemRandom().nextInt()));
+        tmpRoot.createDirectory();
+
+        auto writeTestWav = [](const juce::File& file, int numCh, float valL, float valR)
+        {
+            file.getParentDirectory().createDirectory();
+            file.deleteFile();
+            juce::AudioBuffer<float> buf (numCh, 2048);
+            for (int s = 0; s < 2048; ++s)
+            {
+                buf.setSample (0, s, valL);
+                if (numCh >= 2)
+                    buf.setSample (1, s, valR);
+            }
+            juce::WavAudioFormat wav;
+            if (auto fos = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+            {
+                std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (fos.get(), 48000.0, (unsigned int) numCh, 24, {}, 0));
+                if (w != nullptr)
+                {
+                    fos.release();
+                    w->writeFromAudioSampleBuffer (buf, 0, 2048);
+                }
+            }
+        };
+
+        // 28A. Build a realistic studio multi-piece / multi-zone / multi-mic folder tree
+        //      Notice identical filenames (v01_rr1.wav .. v02_rr2.wav) across different mic folders!
+        const juce::File packDir = tmpRoot.getChildFile ("StudioSessionPack");
+        const char* velRrNames[4] = { "v01_rr1.wav", "v01_rr2.wav", "v02_rr1.wav", "v02_rr2.wav" };
+        for (int i = 0; i < 4; ++i)
+        {
+            const float amp = (i < 2) ? 0.35f : 0.70f;
+            // Kick / Head: Kick_In (mono), Kick_Out (mono), OH (stereo L=+amp, R=-amp), Room (stereo)
+            writeTestWav (packDir.getChildFile ("01_Kick/Head/Kick_In").getChildFile (velRrNames[i]), 1, amp, amp);
+            writeTestWav (packDir.getChildFile ("01_Kick/Head/Kick_Out").getChildFile (velRrNames[i]), 1, amp * 0.8f, amp * 0.8f);
+            writeTestWav (packDir.getChildFile ("01_Kick/Head/OH").getChildFile (velRrNames[i]), 2, +amp * 0.5f, -amp * 0.5f);
+            writeTestWav (packDir.getChildFile ("01_Kick/Head/Room").getChildFile (velRrNames[i]), 2, +amp * 0.3f, +amp * 0.4f);
+
+            // Snare / Head & Rimshot: Snare_Top (mono), Snare_Bottom (mono), OH (stereo), Room (stereo)
+            writeTestWav (packDir.getChildFile ("02_Snare/Head/Snare_Top").getChildFile (velRrNames[i]), 1, amp, amp);
+            writeTestWav (packDir.getChildFile ("02_Snare/Head/Snare_Bottom").getChildFile (velRrNames[i]), 1, -amp * 0.5f, -amp * 0.5f);
+            writeTestWav (packDir.getChildFile ("02_Snare/Head/OH").getChildFile (velRrNames[i]), 2, +amp * 0.5f, -amp * 0.5f);
+            writeTestWav (packDir.getChildFile ("02_Snare/Head/Room").getChildFile (velRrNames[i]), 2, +amp * 0.3f, +amp * 0.4f);
+
+            writeTestWav (packDir.getChildFile ("02_Snare/Rimshot/Snare_Top").getChildFile (velRrNames[i]), 1, amp, amp);
+            writeTestWav (packDir.getChildFile ("02_Snare/Rimshot/Snare_Bottom").getChildFile (velRrNames[i]), 1, -amp * 0.5f, -amp * 0.5f);
+            writeTestWav (packDir.getChildFile ("02_Snare/Rimshot/OH").getChildFile (velRrNames[i]), 2, +amp * 0.5f, -amp * 0.5f);
+
+            // Floor Tom (mic name "floor" ends in 'r' — verifies pan-safe mono mic!)
+            writeTestWav (packDir.getChildFile ("03_FloorTom/Head/Floor").getChildFile (velRrNames[i]), 1, 0.5f, 0.5f);
+            writeTestWav (packDir.getChildFile ("03_FloorTom/Head/OH").getChildFile (velRrNames[i]), 2, +0.25f, -0.25f);
+        }
+
+        // Run SmartFolderImporter
+        auto plan = glorp::SmartFolderImporter::scanDirectory (packDir.getFullPathName().toStdString(),
+                                                               glorp::ImportFolderPattern::autoDetect);
+        VERIFY_CHECK (plan.detectedPattern == glorp::ImportFolderPattern::instrumentZoneMic);
+        VERIFY_CHECK (plan.pieces.size() == 3);
+        VERIFY_CHECK (plan.detectedSampleRate == 48000);
+
+        bool foundOhSharedStereo = false;
+        bool foundRoomSharedStereo = false;
+        bool foundSnareTopLocalMono = false;
+        bool foundKickInLocalMono = false;
+        for (const auto& pm : plan.mics)
+        {
+            if (pm.id == "oh")
+                foundOhSharedStereo = (pm.scope == "shared" && pm.stereo);
+            if (pm.id == "room")
+                foundRoomSharedStereo = (pm.scope == "shared" && pm.stereo);
+            if (pm.id == "snaretop" || pm.id == "snare_top")
+                foundSnareTopLocalMono = (pm.scope == "piece" && ! pm.stereo && pm.ownerPieceId == "snare");
+            if (pm.id == "kickin" || pm.id == "kick_in")
+                foundKickInLocalMono = (pm.scope == "piece" && ! pm.stereo && pm.ownerPieceId == "kick");
+        }
+        VERIFY_CHECK (foundOhSharedStereo);
+        VERIFY_CHECK (foundRoomSharedStereo);
+        VERIFY_CHECK (foundSnareTopLocalMono);
+        VERIFY_CHECK (foundKickInLocalMono);
+
+        // Apply plan into project
+        glorp::GlorpKitProject v3Proj;
+        const int importedFiles = glorp::SmartFolderImporter::applyPlanToProject (v3Proj, plan, true);
+        VERIFY_CHECK (importedFiles == 52);
+        VERIFY_CHECK (v3Proj.pieces.size() == 3);
+
+        // Verify Snare Head merged all 4 mics onto 4 aligned hits (NOT 16 separate single-mic hits!)
+        int snareIdx = -1, floorIdx = -1;
+        for (size_t i = 0; i < v3Proj.pieces.size(); ++i)
+        {
+            if (v3Proj.pieces[i].id == "snare")
+                snareIdx = static_cast<int> (i);
+            if (v3Proj.pieces[i].id == "floortom")
+                floorIdx = static_cast<int> (i);
+        }
+        VERIFY_CHECK (snareIdx >= 0 && floorIdx >= 0);
+        VERIFY_CHECK (v3Proj.pieces[(size_t) snareIdx].zones.size() == 2);
+        VERIFY_CHECK (v3Proj.pieces[(size_t) snareIdx].zones[0].hits.size() == 4);
+        VERIFY_CHECK (v3Proj.pieces[(size_t) snareIdx].zones[0].hits[0].micSamples.size() == 4);
+
+        // Verify scoped mic helper returns ONLY Snare close mics + Shared mics (NOT Kick In/Out or Floor)
+        const auto snareRelMics = v3Proj.getRelevantMicIndicesForPiece (snareIdx);
+        VERIFY_CHECK (snareRelMics.size() == 4); // Snare Top, Snare Bottom, OH, Room
+
+        // Add multi-note triggers on Snare Head (3 notes: 38, 40, 70)
+        v3Proj.pieces[(size_t) snareIdx].zones[0].setNotesList ({ 38, 40, 70 });
+
+        // 28B. Test .glorpproj instant save & reload round-trip
+        const juce::File projFile = tmpRoot.getChildFile ("SessionKit.glorpproj");
+        std::string projErr;
+        VERIFY_CHECK (v3Proj.saveProjectFile (projFile.getFullPathName().toStdString(), projErr));
+        VERIFY_CHECK (projFile.existsAsFile());
+
+        glorp::GlorpKitProject reloadedProj;
+        VERIFY_CHECK (reloadedProj.loadProjectFile (projFile.getFullPathName().toStdString(), projErr));
+        VERIFY_CHECK (reloadedProj.pieces.size() == v3Proj.pieces.size());
+        VERIFY_CHECK (reloadedProj.mics.size() == v3Proj.mics.size());
+        VERIFY_CHECK (reloadedProj.pieces[(size_t) snareIdx].zones[0].getAllNotes().size() == 3);
+        VERIFY_CHECK (reloadedProj.pieces[(size_t) snareIdx].zones[0].hits[0].micSamples.size() == 4);
+
+        // 28C. Export .glorpkit v3.0 with progress callback and verify zero filename collisions & stereo/pan-safe playback!
+        const juce::File kitOutFile = tmpRoot.getChildFile ("SessionKit_v3.glorpkit");
+        int progressCallbacks = 0;
+        int lastCurFile = -1;
+        std::string expErr;
+        const bool expOk = reloadedProj.exportToGlorpKit (
+            kitOutFile.getFullPathName().toStdString(),
+            expErr,
+            [&](const glorp::ExportProgress& prog)
+            {
+                VERIFY_CHECK (prog.currentFile >= lastCurFile);
+                lastCurFile = prog.currentFile;
+                ++progressCallbacks;
+            });
+        VERIFY_CHECK (expOk);
+        VERIFY_CHECK (progressCallbacks == 52);
+        VERIFY_CHECK (kitOutFile.existsAsFile());
+
+        // Reopen exported .glorpkit in DrumKit & Sampler and test native Stereo OH + pan-safe mono "floor" mic!
+        auto loadedV3Kit = glorp::DrumKit::load (kitOutFile.getFullPathName().toStdString());
+        VERIFY_CHECK (loadedV3Kit.error.empty());
+        VERIFY_CHECK (loadedV3Kit.isNativeGlorpKit);
+        VERIFY_CHECK (loadedV3Kit.suggestedMap.count (70) == 1); // 3rd multi-note persisted!
+
+        glorp::Sampler testSampler;
+        testSampler.setSampleRateAndBlock (48000.0, 256);
+        testSampler.setMultiOutMode (false);
+        juce::String sErr;
+        VERIFY_CHECK (testSampler.loadKit (loadedV3Kit, sErr));
+
+        // Find Floor Tom sampler index & "floor" mic index & "oh" mic index
+        int floorInstIdx = -1;
+        for (int i = 0; i < testSampler.numInstruments(); ++i)
+            if (testSampler.instrumentName (i).toLowerCase().contains ("floor"))
+                floorInstIdx = i;
+        VERIFY_CHECK (floorInstIdx >= 0);
+
+        int ohMicIdx = -1, floorMicIdx = -1;
+        for (int m = 0; m < testSampler.numMicStrips(); ++m)
+        {
+            if (testSampler.micStripName (m) == "oh")
+                ohMicIdx = m;
+            if (testSampler.micStripName (m) == "floor")
+                floorMicIdx = m;
+        }
+        VERIFY_CHECK (ohMicIdx >= 0 && floorMicIdx >= 0);
+
+        // Solo OH (stereo WAV with L = +0.25, R = -0.25) -> verify L and R have opposite signs!
+        for (int m = 0; m < testSampler.numMicStrips(); ++m)
+        {
+            auto mp = testSampler.getMicStripParams (m);
+            mp.solo = (m == ohMicIdx);
+            mp.mute = false;
+            mp.level = 1.0f;
+            mp.pan = 0.0f;
+            testSampler.setMicStripParams (m, mp);
+        }
+        {
+            testSampler.allNotesOff();
+            testSampler.noteOn (floorInstIdx, 1.0f, testSampler.currentSamplePosition());
+            juce::AudioBuffer<float> b (2, 256);
+            float* ptrs[2] = { b.getWritePointer (0), b.getWritePointer (1) };
+            testSampler.render (ptrs, 2, 256);
+            const float l = b.getSample (0, 64);
+            const float r = b.getSample (1, 64);
+            VERIFY_CHECK (l > 0.05f && r < -0.05f);
+        }
+
+        // Solo "floor" (mono mic ending in 'r'!) -> verify L == R (centered, NOT hard-panned right!)
+        for (int m = 0; m < testSampler.numMicStrips(); ++m)
+        {
+            auto mp = testSampler.getMicStripParams (m);
+            mp.solo = (m == floorMicIdx);
+            mp.mute = false;
+            mp.level = 1.0f;
+            mp.pan = 0.0f;
+            testSampler.setMicStripParams (m, mp);
+        }
+        {
+            testSampler.allNotesOff();
+            testSampler.noteOn (floorInstIdx, 1.0f, testSampler.currentSamplePosition());
+            juce::AudioBuffer<float> b (2, 256);
+            float* ptrs[2] = { b.getWritePointer (0), b.getWritePointer (1) };
+            testSampler.render (ptrs, 2, 256);
+            const float l = b.getSample (0, 64);
+            const float r = b.getSample (1, 64);
+            VERIFY_CHECK (l > 0.1f && std::abs (l - r) < 1.0e-5f);
+        }
+
+        // 28D. Verify KitAuditReport catches missing files cleanly
+        const auto auditClean = reloadedProj.auditKit();
+        VERIFY_CHECK (auditClean.missingFileCount == 0);
+        VERIFY_CHECK (auditClean.totalSampleFiles == 52);
+
+        // 28E. Render visual PNG snapshots of all 4 Minimal Dark/Light Studio v3.0 workspaces + Smart Import overlay
+        {
+            glorp::GlorpKitEditorComponent studio (false);
+            studio.setTutorialVisible (false, 0);
+            studio.setSize (1340, 840);
+            studio.openKitFile (projFile);
+            studio.selectPiece (snareIdx, false);
+            studio.selectZone (0, false);
+
+            auto snapStudio = [&](const char* fname)
+            {
+                juce::Image img (juce::Image::ARGB, studio.getWidth(), studio.getHeight(), true);
+                juce::Graphics g (img);
+                studio.paintEntireComponent (g, false);
+                juce::File out ("/home/servandoc/.gemini/antigravity/brain/cf30153d-b421-4187-8ed5-1bdf793c8e28/"
+                                + juce::String (fname));
+                out.deleteFile();
+                if (auto fos = std::unique_ptr<juce::FileOutputStream> (out.createOutputStream()))
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream (img, *fos);
+                }
+            };
+
+            studio.setDarkTheme (true);
+            studio.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::samples);
+            snapStudio ("studio_v3_samples_dark.png");
+
+            studio.setDarkTheme (false);
+            snapStudio ("studio_v3_samples_light.png");
+
+            studio.setDarkTheme (true);
+            studio.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::mics);
+            snapStudio ("studio_v3_mics_dark.png");
+
+            studio.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::stage);
+            snapStudio ("studio_v3_stage_dark.png");
+
+            studio.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::exportKit);
+            snapStudio ("studio_v3_export_dark.png");
+
+            studio.setActiveTab (glorp::GlorpKitEditorComponent::StudioTab::samples);
+            studio.openSmartImportForDirectory (packDir);
+            VERIFY_CHECK (studio.isSmartImportOverlayActive());
+            snapStudio ("studio_v3_smart_import_dark.png");
+
+            // 28F. Regression test: simulate REAL mouse clicks on Cancel and "Import Kit" inside SmartImportOverlay
+            // (verifies deferred overlay retirement with zero use-after-free / crash during mouseDown!).
+            {
+                auto makeClickAt = [](juce::Component* target, juce::Point<float> pt)
+                {
+                    auto& desktop = juce::Desktop::getInstance();
+                    return juce::MouseEvent (desktop.getMainMouseSource(),
+                                             pt,
+                                             juce::ModifierKeys::leftButtonModifier,
+                                             1.0f,
+                                             0.0f,
+                                             0.0f,
+                                             0.0f,
+                                             0.0f,
+                                             target,
+                                             target,
+                                             juce::Time::getCurrentTime(),
+                                             pt,
+                                             juce::Time::getCurrentTime(),
+                                             1,
+                                             false);
+                };
+
+                // Click Cancel button inside SmartImportOverlay::mouseDown
+                auto* overlay = studio.getSmartImportOverlay();
+                VERIFY_CHECK (overlay != nullptr);
+                overlay->mouseDown (makeClickAt (overlay, overlay->getCancelButtonBounds().getCentre()));
+                VERIFY_CHECK (!studio.isSmartImportOverlayActive());
+
+                // Re-open Smart Import, toggle to Replace mode, then click "Import Kit" button!
+                studio.openSmartImportForDirectory (packDir);
+                VERIFY_CHECK (studio.isSmartImportOverlayActive());
+                overlay = studio.getSmartImportOverlay();
+                VERIFY_CHECK (overlay != nullptr);
+                overlay->mouseDown (makeClickAt (overlay, overlay->getModeToggleButtonBounds().getCentre()));
+                overlay->mouseDown (makeClickAt (overlay, overlay->getConfirmButtonBounds().getCentre()));
+                VERIFY_CHECK (!studio.isSmartImportOverlayActive());
+                VERIFY_CHECK (studio.getProject().pieces.size() == 3);
+                VERIFY_CHECK (studio.getProject().mics.size() == 7);
+
+                // Repaint studio right after modal confirmation to verify clean state
+                juce::Image postImg (juce::Image::ARGB, studio.getWidth(), studio.getHeight(), true);
+                juce::Graphics postG (postImg);
+                studio.paintEntireComponent (postG, false);
+            }
+        }
+
+        // 28G. Verify Round-Robin & Velocity detection across all real-world studio naming conventions
+        //      (vel+RR, vel+letter, single-r+mic suffix, adjacent bare numbers, dynamic+number,
+        //       concatenated tokens, subfolder RR1/RR2/RR3, and collision-free fallback auto-RR!).
+        {
+            auto p1 = glorp::parseSampleFilename ("Yamaha_Snare_V01_RR4_Top.wav");
+            VERIFY_CHECK (p1.hasExplicitVelocity && p1.velocityLevel == 1);
+            VERIFY_CHECK (p1.hasExplicitRoundRobin && p1.roundRobin == 3);
+
+            auto p2 = glorp::parseSampleFilename ("Yamaha_Kick_03_D.wav");
+            VERIFY_CHECK (p2.hasExplicitVelocity && p2.velocityLevel == 3);
+            VERIFY_CHECK (p2.hasExplicitRoundRobin && p2.roundRobin == 3);
+
+            auto p3 = glorp::parseSampleFilename ("Yamaha_Tom_v02_r3_Close.wav");
+            VERIFY_CHECK (p3.hasExplicitVelocity && p3.velocityLevel == 2);
+            VERIFY_CHECK (p3.hasExplicitRoundRobin && p3.roundRobin == 2);
+
+            auto p4 = glorp::parseSampleFilename ("Yamaha_Snare_04_02.wav");
+            VERIFY_CHECK (p4.hasExplicitVelocity && p4.velocityLevel == 4);
+            VERIFY_CHECK (p4.hasExplicitRoundRobin && p4.roundRobin == 1);
+
+            auto p5 = glorp::parseSampleFilename ("Yamaha_Snare_V02RR5.wav");
+            VERIFY_CHECK (p5.hasExplicitVelocity && p5.velocityLevel == 2);
+            VERIFY_CHECK (p5.hasExplicitRoundRobin && p5.roundRobin == 4);
+
+            auto p6 = glorp::parseSampleFilename ("Yamaha_Snare_05C.wav");
+            VERIFY_CHECK (p6.hasExplicitVelocity && p6.velocityLevel == 5);
+            VERIFY_CHECK (p6.hasExplicitRoundRobin && p6.roundRobin == 2);
+
+            auto p7 = glorp::parseSampleFilename ("Yamaha_Ride_Soft_3.wav");
+            VERIFY_CHECK (p7.hasExplicitVelocity && p7.hasExplicitRoundRobin && p7.roundRobin == 2);
+
+            const juce::File rrPackDir = tmpRoot.getChildFile ("YamahaMultiRRPack");
+            // 1) 3 Vel x 5 RR with vel_RR naming across 2 mics (Top + OH)
+            for (int v = 1; v <= 3; ++v)
+                for (int r = 1; r <= 5; ++r)
+                {
+                    const juce::String fn = "Yamaha_Snare_V0" + juce::String (v) + "_RR" + juce::String (r) + ".wav";
+                    writeTestWav (rrPackDir.getChildFile ("Snare/Center/Snare_Top").getChildFile (fn), 1, 0.5f, 0.5f);
+                    writeTestWav (rrPackDir.getChildFile ("Snare/Center/OH").getChildFile (fn), 2, 0.4f, -0.4f);
+                }
+
+            // 2) 2 Vel x 4 RR with vel_A..D naming (previously truncated!)
+            const char rrLetters[4] = { 'A', 'B', 'C', 'D' };
+            for (int v = 1; v <= 2; ++v)
+                for (int r = 0; r < 4; ++r)
+                {
+                    const juce::String fn = "Kick_0" + juce::String (v) + "_" + juce::String::charToString (rrLetters[r]) + ".wav";
+                    writeTestWav (rrPackDir.getChildFile ("Kick/Head/Kick_In").getChildFile (fn), 1, 0.6f, 0.6f);
+                    writeTestWav (rrPackDir.getChildFile ("Kick/Head/OH").getChildFile (fn), 2, 0.3f, -0.3f);
+                }
+
+            // 3) Unrecognized RR suffixes at same velocity -> collision-free auto-RR expansion (1 Vel x 3 RR, zero drops!)
+            const char* exoticSuffixes[3] = { "alpha", "beta", "gamma" };
+            for (int r = 0; r < 3; ++r)
+            {
+                const juce::String fn = "Hat_v01_" + juce::String (exoticSuffixes[r]) + ".wav";
+                writeTestWav (rrPackDir.getChildFile ("HiHat/Closed/Close").getChildFile (fn), 1, 0.4f, 0.4f);
+                writeTestWav (rrPackDir.getChildFile ("HiHat/Closed/OH").getChildFile (fn), 2, 0.3f, -0.3f);
+            }
+
+            // 4) Depth-4 subfolder RR layout: Tom1/Head/Tom_Close/RR1..RR3/v01.wav (identical filenames across RR folders!)
+            for (int r = 1; r <= 3; ++r)
+            {
+                const juce::String rrSub = "RR" + juce::String (r);
+                writeTestWav (rrPackDir.getChildFile ("Tom1/Head/Tom_Close").getChildFile (rrSub).getChildFile ("v01.wav"), 1, 0.5f, 0.5f);
+                writeTestWav (rrPackDir.getChildFile ("Tom1/Head/OH").getChildFile (rrSub).getChildFile ("v01.wav"), 2, 0.3f, -0.3f);
+            }
+
+            auto rrPlan = glorp::SmartFolderImporter::scanDirectory (rrPackDir.getFullPathName().toStdString(),
+                                                                     glorp::ImportFolderPattern::autoDetect);
+            glorp::GlorpKitProject rrProj;
+            const int rrImported = glorp::SmartFolderImporter::applyPlanToProject (rrProj, rrPlan, true);
+            // Expected total audio files: (3*5*2) + (2*4*2) + (1*3*2) + (1*3*2) = 30 + 16 + 6 + 6 = 58
+            VERIFY_CHECK (rrImported == 58);
+
+            auto findPiece = [&](const std::string& id) -> const glorp::EditablePiece*
+            {
+                for (const auto& p : rrProj.pieces)
+                    if (p.id == id)
+                        return &p;
+                return nullptr;
+            };
+
+            const auto* pSnare = findPiece ("snare");
+            VERIFY_CHECK (pSnare != nullptr && ! pSnare->zones.empty());
+            VERIFY_CHECK (pSnare->zones[0].numVelocityLayers == 3);
+            VERIFY_CHECK (pSnare->zones[0].numRoundRobins == 5);
+            VERIFY_CHECK (pSnare->zones[0].hits.size() == 15);
+            VERIFY_CHECK (pSnare->zones[0].hits[0].micSamples.size() == 2);
+
+            const auto* pKick = findPiece ("kick");
+            VERIFY_CHECK (pKick != nullptr && ! pKick->zones.empty());
+            VERIFY_CHECK (pKick->zones[0].numVelocityLayers == 2);
+            VERIFY_CHECK (pKick->zones[0].numRoundRobins == 4);
+            VERIFY_CHECK (pKick->zones[0].hits.size() == 8);
+
+            const auto* pHat = findPiece ("hihat");
+            VERIFY_CHECK (pHat != nullptr && ! pHat->zones.empty());
+            VERIFY_CHECK (pHat->zones[0].numVelocityLayers == 1);
+            VERIFY_CHECK (pHat->zones[0].numRoundRobins == 3);
+            VERIFY_CHECK (pHat->zones[0].hits.size() == 3);
+            VERIFY_CHECK (pHat->zones[0].hits[2].micSamples.size() == 2);
+
+            const auto* pTom = findPiece ("tom1");
+            VERIFY_CHECK (pTom != nullptr && ! pTom->zones.empty());
+            VERIFY_CHECK (pTom->zones[0].numVelocityLayers == 1);
+            VERIFY_CHECK (pTom->zones[0].numRoundRobins == 3);
+            VERIFY_CHECK (pTom->zones[0].hits.size() == 3);
+            VERIFY_CHECK (pTom->zones[0].hits[2].micSamples.size() == 2);
+
+            // 28H. Verify newly Smart-Imported mics default to Main Out 1/2 (bus 0) AND verify that
+            //      even kits with aux mic output-buses (e.g. Kick=1, Snare=2, OH=5) fold down cleanly
+            //      to Main Out 1/2 when rendered in 2-ch stereo / Standalone with 32-channel pointer array!
+            for (const auto& m : rrProj.mics)
+                VERIFY_CHECK (m.defaultOutputBus == 0);
+
+            // Explicitly assign aux buses like autoAssignDawBusesByGroup() did, export, load, and test 2-ch fold-down
+            rrProj.autoAssignDawBusesByGroup();
+            const juce::File auxBusKitFile = tmpRoot.getChildFile ("AuxBusFoldDown.glorpkit");
+            std::string auxErr;
+            VERIFY_CHECK (rrProj.exportToGlorpKit (auxBusKitFile.getFullPathName().toStdString(), auxErr));
+
+            auto auxDrumKit = glorp::DrumKit::load (auxBusKitFile.getFullPathName().toStdString());
+            VERIFY_CHECK (auxDrumKit.error.empty());
+
+            glorp::Sampler auxSampler;
+            auxSampler.setSampleRateAndBlock (48000.0, 256);
+            auxSampler.setMultiOutMode (true);
+            juce::String auxLoadErr;
+            VERIFY_CHECK (auxSampler.loadKit (auxDrumKit, auxLoadErr));
+
+            int kickIdx = -1, snareInstIdx = -1;
+            for (int i = 0; i < auxSampler.numInstruments(); ++i)
+            {
+                const auto low = auxSampler.instrumentName (i).toLowerCase();
+                if (low.contains ("kick"))
+                    kickIdx = i;
+                if (low.contains ("snare"))
+                    snareInstIdx = i;
+            }
+            VERIFY_CHECK (kickIdx >= 0 && snareInstIdx >= 0);
+
+            // Simulate PluginProcessor::processBlock in 2-ch Standalone: 32 channel slots, only [0..1] non-null!
+            auto renderStereo32Slots = [&](int instIndex) -> float
+            {
+                auxSampler.allNotesOff();
+                auxSampler.noteOn (instIndex, 1.0f, auxSampler.currentSamplePosition());
+                juce::AudioBuffer<float> stereo (2, 256);
+                stereo.clear();
+                std::array<float*, 32> ptrs {};
+                ptrs.fill (nullptr);
+                ptrs[0] = stereo.getWritePointer (0);
+                ptrs[1] = stereo.getWritePointer (1);
+                auxSampler.render (ptrs.data(), 32, 256);
+                return std::max (stereo.getMagnitude (0, 0, 256), stereo.getMagnitude (1, 0, 256));
+            };
+
+            const float kickPeak = renderStereo32Slots (kickIdx);
+            const float snarePeak = renderStereo32Slots (snareInstIdx);
+            VERIFY_CHECK (kickPeak > 0.1f);
+            VERIFY_CHECK (snarePeak > 0.1f);
+        }
+
+        tmpRoot.deleteRecursively();
+        std::cout << "-> Section 28 GlorpKit Studio v3.0 Rework: PASSED!\n";
     }
 
     processor.releaseResources();

@@ -72,11 +72,7 @@ class OpenRasterModalOverlay : public juce::Component
         addAndMakeVisible(toggleCoords);
 
         btnCancel.setButtonText("Cancel");
-        btnCancel.onClick = [this]
-        {
-            if (onCancel)
-                onCancel();
-        };
+        btnCancel.onClick = [this] { cancelAndDismiss(); };
         addAndMakeVisible(btnCancel);
 
         btnImport.setButtonText("Import Selected Layers");
@@ -84,11 +80,7 @@ class OpenRasterModalOverlay : public juce::Component
         addAndMakeVisible(btnImport);
 
         btnClose.setButtonText("X");
-        btnClose.onClick = [this]
-        {
-            if (onCancel)
-                onCancel();
-        };
+        btnClose.onClick = [this] { cancelAndDismiss(); };
         addAndMakeVisible(btnClose);
 
         // Build layer row entries inside the scrollable content container
@@ -106,8 +98,27 @@ class OpenRasterModalOverlay : public juce::Component
         addAndMakeVisible(viewport);
     }
 
+    void cancelAndDismiss()
+    {
+        if (dismissed)
+            return;
+        dismissed = true;
+        setVisible(false);
+        setInterceptsMouseClicks(false, false);
+        auto cb = std::move(onCancel);
+        onConfirm = nullptr;
+        if (cb)
+            cb();
+    }
+
     void confirmAndApply()
     {
+        if (dismissed)
+            return;
+        dismissed = true;
+        setVisible(false);
+        setInterceptsMouseClicks(false, false);
+
         OraImportResult res;
         res.applyStageCoordinates = toggleCoords.getToggleState();
 
@@ -134,8 +145,11 @@ class OpenRasterModalOverlay : public juce::Component
             res.assignments.push_back(a);
         }
 
-        if (onConfirm)
-            onConfirm(res, doc);
+        auto cb = std::move(onConfirm);
+        auto docCopy = std::move(doc);
+        onCancel = nullptr;
+        if (cb)
+            cb(res, docCopy);
     }
 
     void paint(juce::Graphics &g) override
@@ -325,6 +339,7 @@ class OpenRasterModalOverlay : public juce::Component
     juce::String fileName;
     std::vector<EditablePiece> pieces;
     Theme theme;
+    bool dismissed = false;
     ConfirmCallback onConfirm;
     CancelCallback onCancel;
 

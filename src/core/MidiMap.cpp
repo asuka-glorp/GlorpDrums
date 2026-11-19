@@ -24,10 +24,15 @@ bool MidiMap::assignNote(int note, int instrumentIndex, bool steal)
         if (!steal)
             return false;
 
-        // Whoever had this note before loses it, rather than both instruments
-        // silently claiming the same key.
-        if (auto it = instrumentToNote.find(existing->second); it != instrumentToNote.end())
-            instrumentToNote.erase(it);
+        // Whoever had this note before loses only this note, keeping any other
+        // notes assigned to that instrument.
+        if (auto it = instrumentToNotes.find(existing->second); it != instrumentToNotes.end())
+        {
+            auto &oldNotes = it->second;
+            oldNotes.erase(std::remove(oldNotes.begin(), oldNotes.end(), note), oldNotes.end());
+            if (oldNotes.empty())
+                instrumentToNotes.erase(it);
+        }
 
         existing->second = instrumentIndex;
     }
@@ -36,10 +41,74 @@ bool MidiMap::assignNote(int note, int instrumentIndex, bool steal)
         noteToInstrument[note] = instrumentIndex;
     }
 
-    if (auto it = instrumentToNote.find(instrumentIndex); it != instrumentToNote.end() && it->second != note)
-        instrumentToNote.erase(it);
+    auto &notes = instrumentToNotes[instrumentIndex];
+    if (std::find(notes.begin(), notes.end(), note) == notes.end())
+        notes.push_back(note);
 
-    instrumentToNote[instrumentIndex] = note;
+    if (onChanged)
+        onChanged();
+
+    return true;
+}
+
+bool MidiMap::replacePrimaryNote(int note, int instrumentIndex, bool steal)
+{
+    if (note < 0 || note > 127 || instrumentIndex < 0)
+        return false;
+
+    if (const auto existing = noteToInstrument.find(note);
+        existing != noteToInstrument.end() && existing->second != instrumentIndex)
+    {
+        if (!steal)
+            return false;
+
+        if (auto it = instrumentToNotes.find(existing->second); it != instrumentToNotes.end())
+        {
+            auto &oldNotes = it->second;
+            oldNotes.erase(std::remove(oldNotes.begin(), oldNotes.end(), note), oldNotes.end());
+            if (oldNotes.empty())
+                instrumentToNotes.erase(it);
+        }
+    }
+
+    auto &notes = instrumentToNotes[instrumentIndex];
+    if (!notes.empty())
+    {
+        const int oldPrimary = notes.front();
+        if (oldPrimary != note)
+        {
+            noteToInstrument.erase(oldPrimary);
+            notes.erase(notes.begin());
+        }
+    }
+
+    // Avoid duplicates if `note` was already a secondary note on this instrument
+    notes.erase(std::remove(notes.begin(), notes.end(), note), notes.end());
+    notes.insert(notes.begin(), note);
+    noteToInstrument[note] = instrumentIndex;
+
+    if (onChanged)
+        onChanged();
+
+    return true;
+}
+
+bool MidiMap::removeNote(int note)
+{
+    const auto it = noteToInstrument.find(note);
+    if (it == noteToInstrument.end())
+        return false;
+
+    const int instIdx = it->second;
+    noteToInstrument.erase(it);
+
+    if (auto iIt = instrumentToNotes.find(instIdx); iIt != instrumentToNotes.end())
+    {
+        auto &notes = iIt->second;
+        notes.erase(std::remove(notes.begin(), notes.end(), note), notes.end());
+        if (notes.empty())
+            instrumentToNotes.erase(iIt);
+    }
 
     if (onChanged)
         onChanged();
@@ -63,7 +132,7 @@ void MidiMap::clearInstrument(int instrumentIndex)
         }
     }
 
-    if (instrumentToNote.erase(instrumentIndex) > 0)
+    if (instrumentToNotes.erase(instrumentIndex) > 0)
         removed = true;
 
     if (removed && onChanged)
@@ -85,14 +154,20 @@ int MidiMap::instrumentForNote(int note) const noexcept
 
 int MidiMap::noteForInstrument(int instrumentIndex) const noexcept
 {
-    const auto it = instrumentToNote.find(instrumentIndex);
-    return it != instrumentToNote.end() ? it->second : -1;
+    const auto it = instrumentToNotes.find(instrumentIndex);
+    return (it != instrumentToNotes.end() && !it->second.empty()) ? it->second.front() : -1;
+}
+
+std::vector<int> MidiMap::notesForInstrument(int instrumentIndex) const
+{
+    const auto it = instrumentToNotes.find(instrumentIndex);
+    return it != instrumentToNotes.end() ? it->second : std::vector<int> {};
 }
 
 void MidiMap::clearAssignments()
 {
     noteToInstrument.clear();
-    instrumentToNote.clear();
+    instrumentToNotes.clear();
 
     if (onChanged)
         onChanged();
@@ -194,10 +269,10 @@ bool MidiMap::offerMessage(const juce::MidiMessage &message, juce::String *learn
 
     cancelLearn();
 
-    // Note-to-instrument triggers ("note<idx>") live in `noteToInstrument`, not
+    // Note-to-instrument triggers ("note<idx>" / "addnote<idx>") live in `noteToInstrument`, not
     // in CC/control automation `bindings_`. Adding them to `bindings_` would make
     // MidiRouter intercept and swallow subsequent drum hits on that pad.
-    if (captured.rfind("note", 0) != 0)
+    if (captured.rfind("note", 0) != 0 && captured.rfind("addnote", 0) != 0)
         addBinding(binding);
 
     if (learnedControlId != nullptr)
@@ -514,7 +589,7 @@ bool MidiMap::savePresetFile(const juce::File &file,
 
     for (const auto &b : bindings_)
     {
-        if (b.controlId.rfind("note", 0) == 0)
+        if (b.controlId.rfind("note", 0) == 0 || b.controlId.rfind("addnote", 0) == 0)
             continue;
 
         auto *m = learn->createNewChildElement("bind");
@@ -851,10 +926,10 @@ void MidiMap::applyPreset(const MapPreset &preset, const std::vector<juce::Strin
     }
 
     // Keep the reverse index consistent with whatever survived.
-    instrumentToNote.clear();
+    instrumentToNotes.clear();
 
     for (const auto &[note, instrument] : noteToInstrument)
-        instrumentToNote[instrument] = note;
+        instrumentToNotes[instrument].push_back(note);
 
     if (onChanged)
         onChanged();
@@ -914,15 +989,16 @@ void MidiMap::importXml(const juce::XmlElement &xml)
             binding.channel = m->getIntAttribute("channel", 0);
             binding.useNote = m->getBoolAttribute("useNote", false);
 
-            if (binding.isValid() && binding.controlId.rfind("note", 0) != 0)
+            if (binding.isValid() && binding.controlId.rfind("note", 0) != 0
+                && binding.controlId.rfind("addnote", 0) != 0)
                 bindings_.push_back(std::move(binding));
         }
     }
 
-    instrumentToNote.clear();
+    instrumentToNotes.clear();
 
     for (const auto &[note, instrument] : noteToInstrument)
-        instrumentToNote[instrument] = note;
+        instrumentToNotes[instrument].push_back(note);
 
     if (onChanged)
         onChanged();

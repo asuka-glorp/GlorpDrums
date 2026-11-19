@@ -291,7 +291,8 @@ void MinimalInstrumentGrid::GridContent::paint(juce::Graphics &g)
             g.fillRoundedRectangle(pillRect, 4.0f);
             g.setFont(uiFont(10.0f).boldened());
             g.setColour(isSel ? t.accent : t.ink);
-            g.drawText(item.midiNoteText, pillRect, juce::Justification::centred, false);
+            g.drawFittedText(
+                item.midiNoteText, pillRect.reduced(3.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
         }
 
         // Bottom meter strip (slanted Rift-style bars)

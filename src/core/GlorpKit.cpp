@@ -512,7 +512,17 @@ bool GlorpKitReader::readNativeKitManifest(GlorpKitManifest &manifest, std::vect
             GlorpMic mic;
             mic.name = m->attribute("name");
             mic.title = m->attribute("title");
+            if (mic.title.empty())
+                mic.title = mic.name;
             mic.defaultLevel = m->attributeFloat("default", 1.0f);
+            mic.defaultPan = m->attributeFloat("pan", 0.0f);
+            mic.stereo = m->attributeBool("stereo", false);
+            mic.defaultPhaseInvert = m->attributeBool("phase-invert", false);
+            mic.defaultOutputBus = m->attributeInt("output-bus", 0);
+            mic.scope = m->attribute("scope", "shared");
+            if (mic.scope.empty())
+                mic.scope = "shared";
+            mic.ownerPieceId = m->attribute("owner");
             manifest.mics.push_back(std::move(mic));
         }
     }
@@ -579,6 +589,37 @@ bool GlorpKitReader::readNativeInstruments(std::vector<GlorpInstrumentSpec> &ins
                 zone.graphic = spec.graphic;
             zone.note = zn->attributeInt("note", -1);
             zone.altNote = zn->attributeInt("alt-note", -1);
+            const auto notesAttr = zn->attribute("notes");
+            if (!notesAttr.empty())
+            {
+                std::size_t start = 0;
+                while (start < notesAttr.size())
+                {
+                    auto comma = notesAttr.find(',', start);
+                    if (comma == std::string::npos)
+                        comma = notesAttr.size();
+                    const auto tok = notesAttr.substr(start, comma - start);
+                    try
+                    {
+                        const int nVal = std::stoi(tok);
+                        if (nVal >= 0 && nVal <= 127
+                            && std::find(zone.notes.begin(), zone.notes.end(), nVal) == zone.notes.end())
+                            zone.notes.push_back(nVal);
+                    }
+                    catch (...)
+                    {
+                    }
+                    start = comma + 1;
+                }
+            }
+            if (zone.note >= 0 && std::find(zone.notes.begin(), zone.notes.end(), zone.note) == zone.notes.end())
+                zone.notes.insert(zone.notes.begin(), zone.note);
+            if (zone.altNote >= 0 && std::find(zone.notes.begin(), zone.notes.end(), zone.altNote) == zone.notes.end())
+                zone.notes.push_back(zone.altNote);
+            if (zone.note < 0 && !zone.notes.empty())
+                zone.note = zone.notes.front();
+            if (zone.altNote < 0 && zone.notes.size() >= 2)
+                zone.altNote = zone.notes[1];
 
             const auto zoneXmlPath = instDir + "/" + zone.name + "/zone.xml";
             const auto zoneXmlStr = readEntryString(zoneXmlPath);

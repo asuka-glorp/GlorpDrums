@@ -66,9 +66,9 @@ void Sampler::setSampleRateAndBlock(double rate, int blockSize)
         v->mixR.resize(static_cast<size_t>(currentBlockSize));
     }
 
-    micScratchL.resize(32);
-    micScratchR.resize(32);
-    for (size_t i = 0; i < 32; ++i)
+    micScratchL.resize(static_cast<size_t>(maxMicChannels));
+    micScratchR.resize(static_cast<size_t>(maxMicChannels));
+    for (size_t i = 0; i < static_cast<size_t>(maxMicChannels); ++i)
     {
         micScratchL[i].resize(static_cast<size_t>(currentBlockSize));
         micScratchR[i].resize(static_cast<size_t>(currentBlockSize));
@@ -254,6 +254,10 @@ bool Sampler::loadKit(DrumKit kit, juce::String &error)
         ch->name = kitChannels_[k].name;
         ch->title = kitChannels_[k].title.empty() ? kitChannels_[k].name : kitChannels_[k].title;
         ch->params = MicStripParams {};
+        ch->params.level = std::clamp(kitChannels_[k].defaultLevel, 0.0f, 2.0f);
+        ch->params.pan = std::clamp(kitChannels_[k].defaultPan, -1.0f, 1.0f);
+        ch->params.phaseInvert = kitChannels_[k].defaultPhaseInvert;
+        ch->params.outputBus = std::clamp(kitChannels_[k].defaultOutputBus, 0, 15);
         ch->fx.prepare(currentSampleRate, currentBlockSize);
 
         auto itM = kit.factoryMicLevels.find(ch->name.toStdString());
@@ -662,7 +666,38 @@ void Sampler::resolveInstrumentChannels(const DrumKit &kit, const Instrument &in
                     micLevel = itM->second;
             }
 
-            if (channelCount == 1)
+            if (kit.isNativeGlorpKit)
+            {
+                const bool micDeclaredStereo =
+                    (channelRef.kitChannelIndex >= 0
+                     && channelRef.kitChannelIndex < static_cast<int>(kit.channels.size()))
+                        ? kit.channels[static_cast<size_t>(channelRef.kitChannelIndex)].stereo
+                        : false;
+
+                // Native stereo WAV playback: when the mic is declared stereo and the audio file
+                // has >= 2 channels without an explicit channel split, route ch0 -> Left and ch1 -> Right.
+                if (micDeclaredStereo && channelRef.handle.numChannels >= 2 && ref.fileChannel == 0)
+                {
+                    ChannelRef rightRef = channelRef;
+                    channelRef.channel = 0;
+                    channelRef.gainL = normalisation * micLevel;
+                    channelRef.gainR = 0.0f;
+
+                    rightRef.channel = 1;
+                    rightRef.gainL = 0.0f;
+                    rightRef.gainR = normalisation * micLevel;
+
+                    hit.channels.push_back(std::move(channelRef));
+                    hit.channels.push_back(std::move(rightRef));
+                    hit.numFrames = std::max(hit.numFrames, hit.channels.back().handle.numFrames);
+                    continue;
+                }
+
+                // Native mono mic: feed centered into its mic strip; MicStripParams::pan controls placement.
+                channelRef.gainL = normalisation * micLevel;
+                channelRef.gainR = normalisation * micLevel;
+            }
+            else if (channelCount == 1)
             {
                 channelRef.gainL = normalisation * micLevel;
                 channelRef.gainR = normalisation * micLevel;
@@ -689,7 +724,7 @@ void Sampler::resolveInstrumentChannels(const DrumKit &kit, const Instrument &in
             }
 
             hit.channels.push_back(std::move(channelRef));
-            hit.numFrames = std::max(hit.numFrames, channelRef.handle.numFrames);
+            hit.numFrames = std::max(hit.numFrames, hit.channels.back().handle.numFrames);
         }
 
         if (!hit.channels.empty() && hit.numFrames > 0)
@@ -1301,7 +1336,7 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
     }
 
     const auto endOfBlock = sampleClock + numSamples;
-    const int numMics = std::min(static_cast<int>(micChannels.size()), 32);
+    const int numMics = std::min(static_cast<int>(micChannels.size()), maxMicChannels);
 
     if (numMics > 0)
     {
@@ -1440,14 +1475,6 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                     for (const auto &channelRef : hit.channels)
                     {
                         const int micIdx = std::clamp(channelRef.kitChannelIndex, 0, numMics - 1);
-                        float bleedGain = 1.0f;
-                        if (channelRef.isBleed)
-                        {
-                            bleedGain = bleedMatrix.getEffectiveGain(channelRef.pieceIdx, micIdx)
-                                        * channelRef.channelBleedFactor;
-                            if (bleedGain <= 0.0f)
-                                continue;
-                        }
 
                         const float y0 = channelRef.handle.readSample(pos - 1, channelRef.channel);
                         const float y1 = channelRef.handle.readSample(pos, channelRef.channel);
@@ -1459,7 +1486,7 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                         const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
                         const float sample = ((c3 * t + c2) * t + c1) * t + y1;
 
-                        const float effGain = gain * bleedGain;
+                        const float effGain = gain;
 
                         if (hasAuxBus)
                         {
@@ -1501,17 +1528,9 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                     for (const auto &channelRef : hit.channels)
                     {
                         const int micIdx = std::clamp(channelRef.kitChannelIndex, 0, numMics - 1);
-                        float bleedGain = 1.0f;
-                        if (channelRef.isBleed)
-                        {
-                            bleedGain = bleedMatrix.getEffectiveGain(channelRef.pieceIdx, micIdx)
-                                        * channelRef.channelBleedFactor;
-                            if (bleedGain <= 0.0f)
-                                continue;
-                        }
 
                         const float sample = channelRef.handle.readSample(pos, channelRef.channel);
-                        const float effGain = gain * bleedGain;
+                        const float effGain = gain;
 
                         if (hasAuxBus)
                         {
@@ -1554,21 +1573,8 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                 v.active = false;
         }
 
-        // 2b. Acoustic Crosstalk & Sympathetic Snare Wire Simulation (Phase 4)
-        for (int m = 0; m < numMics; ++m)
-        {
-            micScratchLPtrs[static_cast<size_t>(m)] = micScratchL[static_cast<size_t>(m)].data();
-            micScratchRPtrs[static_cast<size_t>(m)] = micScratchR[static_cast<size_t>(m)].data();
-        }
-        crosstalk.render(micScratchLPtrs.data(),
-                         micScratchRPtrs.data(),
-                         numMics,
-                         numSamples,
-                         bleedMatrix,
-                         snareMicIndex,
-                         snareBotMicIndex);
-
-        // 3. Process each mic channel strip (Phase, EQ, Comp, Saturation, Transient, Reverb send)
+        // 3. Raw per-mic balance, polarity, mute/solo, metering & bus routing
+        //    (No synthetic bleed, EQ, compression, saturation, or reverb coloration)
         bool anyMicSolo = false;
         for (int m = 0; m < numMics; ++m)
         {
@@ -1593,13 +1599,6 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                 continue;
             }
 
-            state.fx.process(micScratchL[static_cast<size_t>(m)].data(),
-                             micScratchR[static_cast<size_t>(m)].data(),
-                             numSamples,
-                             p,
-                             reverbAccumL.data(),
-                             reverbAccumR.data());
-
             float micPanL = 1.0f, micPanR = 1.0f;
             if (p.pan < 0.0f)
             {
@@ -1611,8 +1610,9 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                 micPanL = 1.0f - p.pan;
                 micPanR = 1.0f;
             }
-            const float micGainL = p.level * micPanL;
-            const float micGainR = p.level * micPanR;
+            const float phase = p.phaseInvert ? -1.0f : 1.0f;
+            const float micGainL = p.level * micPanL * phase;
+            const float micGainR = p.level * micPanR * phase;
 
             float blkPeakL = 0.0f, blkPeakR = 0.0f;
             float blkRmsSumL = 0.0f, blkRmsSumR = 0.0f;
@@ -1642,9 +1642,13 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
             state.rmsL.store(blkRmsL, std::memory_order_relaxed);
             state.rmsR.store(blkRmsR, std::memory_order_relaxed);
 
-            // Output bus routing
+            // Output bus routing: fold down cleanly to Main Out 1/2 whenever the host
+            // does not supply buffers for the mic's target aux bus (e.g. 2-ch stereo / Standalone).
             const int targetBus = (totalBuses > 1) ? std::clamp(p.outputBus, 0, totalBuses - 1) : 0;
-            if (targetBus == 0 || !multiOutMode.load() || p.sendToMaster)
+            const bool hasValidMicAuxBus = multiOutMode.load() && (totalBuses > 1) && (targetBus > 0)
+                                           && (output[targetBus * 2] != nullptr)
+                                           && (output[targetBus * 2 + 1] != nullptr);
+            if (!hasValidMicAuxBus || p.sendToMaster)
             {
                 if (output[0] != nullptr)
                     juce::FloatVectorOperations::add(output[0], sL, numSamples);
@@ -1652,33 +1656,38 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                     juce::FloatVectorOperations::add(output[1], sR, numSamples);
             }
 
-            if (multiOutMode.load() && totalBuses > 1 && targetBus > 0)
+            if (hasValidMicAuxBus)
             {
-                if (output[targetBus * 2] != nullptr)
-                    juce::FloatVectorOperations::add(output[targetBus * 2], sL, numSamples);
-                if (output[targetBus * 2 + 1] != nullptr)
-                    juce::FloatVectorOperations::add(output[targetBus * 2 + 1], sR, numSamples);
+                juce::FloatVectorOperations::add(output[targetBus * 2], sL, numSamples);
+                juce::FloatVectorOperations::add(output[targetBus * 2 + 1], sR, numSamples);
             }
         }
 
-        // 4. Master processing: Reverb return, Master Pan/Level, Soft Limiter
+        // 4. Clean Master balance pan, master gain & metering (raw unprocessed mix)
         if (output[0] != nullptr && output[1] != nullptr)
         {
-            MasterStripParams effectiveMasterParams = masterStripParams;
-            effectiveMasterParams.level *= globals.masterLevel;
-            effectiveMasterParams.pan = std::clamp(masterStripParams.pan + globals.masterPan, -1.0f, 1.0f);
-            masterFX.process(
-                output[0], output[1], numSamples, reverbAccumL.data(), reverbAccumR.data(), effectiveMasterParams);
+            const float effPan = std::clamp(masterStripParams.pan + globals.masterPan, -1.0f, 1.0f);
+            float mPanL = 1.0f, mPanR = 1.0f;
+            if (effPan < 0.0f)
+                mPanR = 1.0f + effPan;
+            else if (effPan > 0.0f)
+                mPanL = 1.0f - effPan;
 
-            // Master metering
+            const float masterGainL = masterStripParams.level * globals.masterLevel * mPanL;
+            const float masterGainR = masterStripParams.level * globals.masterLevel * mPanR;
+
             float mPeakL = 0.0f, mPeakR = 0.0f;
             float mRmsSumL = 0.0f, mRmsSumR = 0.0f;
             for (int i = 0; i < numSamples; ++i)
             {
-                mPeakL = std::max(mPeakL, std::abs(output[0][i]));
-                mPeakR = std::max(mPeakR, std::abs(output[1][i]));
-                mRmsSumL += output[0][i] * output[0][i];
-                mRmsSumR += output[1][i] * output[1][i];
+                const float outL = output[0][i] * masterGainL;
+                const float outR = output[1][i] * masterGainR;
+                output[0][i] = outL;
+                output[1][i] = outR;
+                mPeakL = std::max(mPeakL, std::abs(outL));
+                mPeakR = std::max(mPeakR, std::abs(outR));
+                mRmsSumL += outL * outL;
+                mRmsSumR += outR * outR;
             }
             const float prevML = masterPeakL.load(std::memory_order_relaxed);
             const float prevMR = masterPeakR.load(std::memory_order_relaxed);

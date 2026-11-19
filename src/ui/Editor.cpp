@@ -287,7 +287,7 @@ void Editor::LearnButton::paintButton(juce::Graphics &g, bool isHover, bool /*is
 
         g.setFont(displayFont(11.5f));
         g.setColour(isLearning_ ? juce::Colours::white : (isHover ? theme.accent : theme.ink));
-        g.drawFittedText(isLearning_ ? "HIT PAD..." : "LEARN",
+        g.drawFittedText(isLearning_ ? armedLabel : idleLabel,
                          b.reduced(3.0f, 0.0f).toNearestInt(),
                          juce::Justification::centred,
                          1,
@@ -301,17 +301,55 @@ void Editor::LearnButton::paintButton(juce::Graphics &g, bool isHover, bool /*is
     const auto orangeCol = theme.accent;
     drawSketchRect(g, b, isLearning_ ? orangeCol : (isHover ? orangeCol : theme.panelEdge), isHover ? 1.8f : 1.4f, 7);
 
-    g.setFont(displayFont(14.5f));
+    g.setFont(displayFont(13.5f));
     if (isLearning_)
     {
         g.setColour(orangeCol);
-        g.drawFittedText("HIT PAD...", b.reduced(2.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
+        g.drawFittedText(armedLabel, b.reduced(2.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
     }
     else
     {
         g.setColour(isHover ? orangeCol : (theme.isDark ? theme.accent : theme.ink));
-        g.drawFittedText("LEARN", b.reduced(2.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
+        g.drawFittedText(idleLabel, b.reduced(2.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
     }
+}
+
+Editor::NoteChipButton::NoteChipButton(int midiNote, const juce::String &label)
+    : juce::Button(label), noteNumber(midiNote), noteLabel(label)
+{
+    setMouseCursor(juce::MouseCursor::PointingHandCursor);
+    setTooltip("Click to remove MIDI note " + label + " (" + juce::String(midiNote) + ")");
+}
+
+void Editor::NoteChipButton::paintButton(juce::Graphics &g, bool isHover, bool isDown)
+{
+    const auto b = getLocalBounds().toFloat().reduced(0.5f);
+    const auto dangerCol = juce::Colour(0xffe05353);
+
+    if (theme.minimalStyle)
+    {
+        const auto bgCol = isDown ? dangerCol.withAlpha(0.32f)
+                                  : (isHover ? dangerCol.withAlpha(0.18f) : theme.accent.withAlpha(0.16f));
+        const auto edgeCol = isHover ? dangerCol : theme.accent.withAlpha(0.65f);
+        g.setColour(bgCol);
+        g.fillRoundedRectangle(b, 4.0f);
+        g.setColour(edgeCol);
+        g.drawRoundedRectangle(b.reduced(0.5f), 4.0f, 1.0f);
+
+        g.setFont(displayFont(10.5f));
+        g.setColour(isHover ? dangerCol : theme.ink);
+        g.drawFittedText(
+            noteLabel + " x", b.reduced(3.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
+        return;
+    }
+
+    g.setColour(isHover ? dangerCol.withAlpha(0.16f) : theme.panel);
+    g.fillRoundedRectangle(b, 3.0f);
+    drawSketchRect(g, b, isHover ? dangerCol : theme.accent, isHover ? 1.5f : 1.1f, 4);
+
+    g.setFont(displayFont(11.5f));
+    g.setColour(isHover ? dangerCol : (theme.isDark ? theme.accent : theme.ink));
+    g.drawFittedText(noteLabel + " x", b.reduced(3.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
 }
 
 void Editor::CurveButton::paintButton(juce::Graphics &g, bool isHover, bool /*isDown*/)
@@ -867,11 +905,15 @@ void Editor::applyTheme(const Theme &newTheme)
     instSelectorButton.setTheme(theme);
     outBusButton.setTheme(theme);
     instLearnButton.setTheme(theme);
+    instAddNoteButton.setTheme(theme);
     instCurveButton.setTheme(theme);
     instCurvePreview.setTheme(theme);
     for (auto &zb : zoneButtons)
         if (zb != nullptr)
             zb->setTheme(theme);
+    for (auto &nc : noteChipButtons)
+        if (nc != nullptr)
+            nc->setTheme(theme);
 
     homeTabButton.setTheme(theme);
     viewToggleButton.setTheme(theme);
@@ -1017,6 +1059,9 @@ void Editor::setViewMode(EditorView mode)
     instCurveButton.setVisible(isKit);
     instCurvePreview.setVisible(isKit);
     instLearnButton.setVisible(isKit);
+    instAddNoteButton.setVisible(isKit);
+    for (auto &nc : noteChipButtons)
+        nc->setVisible(isKit);
     scope.setVisible(!isMinimal && (isKit || isPractice));
     if (masterVolumeKnob != nullptr)
         masterVolumeKnob->setVisible(isKit);
@@ -1762,13 +1807,23 @@ void Editor::buildControls()
         menu.showMenuAsync(opts);
     };
 
-    // Left Panel: Learn Button
+    // Left Panel: Learn (Replace Primary) & + Add Note Buttons
     addAndMakeVisible(instLearnButton);
+    instLearnButton.setLabels("LEARN", "HIT PAD...");
     instLearnButton.onClick = [this]
     {
         const int samplerIdx = getActiveSamplerIndex();
         if (samplerIdx >= 0)
-            armLearn(samplerIdx);
+            armLearn(samplerIdx, false);
+    };
+
+    addAndMakeVisible(instAddNoteButton);
+    instAddNoteButton.setLabels("+ ADD", "HIT PAD...");
+    instAddNoteButton.onClick = [this]
+    {
+        const int samplerIdx = getActiveSamplerIndex();
+        if (samplerIdx >= 0)
+            armLearn(samplerIdx, true);
     };
 
     // Bottom-Right: Master Volume Knob
@@ -2015,11 +2070,21 @@ void Editor::syncMinimalGridItems()
 
         if (samplerIdx >= 0)
         {
-            const int note = processor.getMidiMap().noteForInstrument(samplerIdx);
-            if (note >= 0)
-                item.midiNoteText = juce::MidiMessage::getMidiNoteName(note, true, true, 3) + " " + juce::String(note);
-            else
+            const auto notes = processor.getMidiMap().notesForInstrument(samplerIdx);
+            if (notes.empty())
+            {
                 item.midiNoteText = "--";
+            }
+            else if (notes.size() == 1)
+            {
+                item.midiNoteText =
+                    juce::MidiMessage::getMidiNoteName(notes[0], true, true, 3) + " " + juce::String(notes[0]);
+            }
+            else
+            {
+                item.midiNoteText = juce::MidiMessage::getMidiNoteName(notes[0], true, true, 3) + " +"
+                                    + juce::String(static_cast<int>(notes.size()) - 1);
+            }
         }
 
         gridItems.push_back(std::move(item));
@@ -2190,27 +2255,89 @@ void Editor::updateInstrumentDisplay()
     }
 
     const bool isLearningThis = (learningInstrument >= 0 && learningInstrument == samplerIdx);
-    instLearnButton.setLearning(isLearningThis);
+    instLearnButton.setLearning(isLearningThis && !learningAddMode);
+    instAddNoteButton.setLearning(isLearningThis && learningAddMode);
+    rebuildNoteChips();
     syncMinimalGridItems();
 }
 
-void Editor::armLearn(int samplerIndex)
+void Editor::rebuildNoteChips()
+{
+    const int samplerIdx = getActiveSamplerIndex();
+    const auto notes = (samplerIdx >= 0) ? processor.getMidiMap().notesForInstrument(samplerIdx) : std::vector<int> {};
+
+    bool same = (notes.size() == noteChipButtons.size());
+    if (same)
+    {
+        for (size_t i = 0; i < notes.size(); ++i)
+        {
+            if (noteChipButtons[i]->getMidiNote() != notes[i])
+            {
+                same = false;
+                break;
+            }
+        }
+    }
+    if (same)
+        return;
+
+    for (auto &chip : noteChipButtons)
+        removeChildComponent(chip.get());
+    noteChipButtons.clear();
+
+    const bool isKit = (currentView == EditorView::kitView);
+    for (int n : notes)
+    {
+        const auto name = juce::MidiMessage::getMidiNoteName(n, true, true, 3);
+        auto chip = std::make_unique<NoteChipButton>(n, name);
+        chip->setTheme(theme);
+        chip->onClick = [this, n] { removeNoteAssignment(n); };
+        if (isKit)
+            addAndMakeVisible(*chip);
+        else
+            addChildComponent(*chip);
+        noteChipButtons.push_back(std::move(chip));
+    }
+
+    resized();
+    repaint();
+}
+
+void Editor::removeNoteAssignment(int midiNote)
+{
+    if (midiNote < 0)
+        return;
+
+    if (processor.getMidiMap().removeNote(midiNote))
+    {
+        processor.saveCustomMapPreset("Custom");
+        statusText =
+            "Removed note " + juce::MidiMessage::getMidiNoteName(midiNote, true, true, 3) + " (saved to Custom)";
+        updateInstrumentDisplay();
+        repaint();
+    }
+}
+
+void Editor::armLearn(int samplerIndex, bool addExtra)
 {
     if (samplerIndex < 0)
         return;
 
     auto &map = processor.getMidiMap();
-    if (learningInstrument == samplerIndex)
+    if (learningInstrument == samplerIndex && learningAddMode == addExtra)
     {
         map.cancelLearn();
         learningInstrument = -1;
+        learningAddMode = false;
         statusText = "MIDI learn cancelled";
     }
     else
     {
         learningInstrument = samplerIndex;
-        map.beginLearn("note" + std::to_string(samplerIndex), true);
-        statusText = "MIDI learn armed - hit your drum pad";
+        learningAddMode = addExtra;
+        const std::string prefix = addExtra ? "addnote" : "note";
+        map.beginLearn(prefix + std::to_string(samplerIndex), true);
+        statusText = addExtra ? "Add MIDI note armed - hit an extra pad" : "MIDI learn armed - hit your drum pad";
     }
 
     updateInstrumentDisplay();
@@ -2222,11 +2349,14 @@ juce::String Editor::noteLabelFor(int samplerIndex) const
     if (samplerIndex < 0)
         return "--";
 
-    const auto note = processor.getMidiMap().noteForInstrument(samplerIndex);
-    if (note < 0)
+    const auto notes = processor.getMidiMap().notesForInstrument(samplerIndex);
+    if (notes.empty())
         return "--";
 
-    return juce::MidiMessage::getMidiNoteName(note, true, true, 3);
+    juce::StringArray names;
+    for (int n : notes)
+        names.add(juce::MidiMessage::getMidiNoteName(n, true, true, 3));
+    return names.joinIntoString(", ");
 }
 
 void Editor::kitChanged()
@@ -2374,9 +2504,11 @@ void Editor::timerCallback()
     {
         if (learningInstrument >= 0)
         {
+            const bool wasAdd = learningAddMode;
             learningInstrument = -1;
+            learningAddMode = false;
             processor.saveCustomMapPreset("Custom");
-            statusText = "MIDI learned (saved to Custom)";
+            statusText = wasAdd ? "Extra MIDI note added (saved to Custom)" : "MIDI learned (saved to Custom)";
         }
         updateInstrumentDisplay();
         repaint();
@@ -2487,10 +2619,32 @@ void Editor::resized()
         const int previewH = 54;
         instCurvePreview.setBounds(panelX + innerPad + zoneInnerPad, previewY, innerW - zoneInnerPad * 2, previewH);
 
-        const int noteRowY = previewY + previewH + 8;
-        const int learnW = 70;
+        const int trayX = panelX + innerPad + zoneInnerPad;
+        const int trayW = innerW - zoneInnerPad * 2;
+        const int trayY = previewY + previewH + 8;
+        const int chipCols = 3;
+        const int chipGap = 4;
+        const int chipH = 20;
+        const int chipRows = std::max(1, static_cast<int>((noteChipButtons.size() + chipCols - 1) / chipCols));
+        const int trayH = chipRows * chipH + (chipRows - 1) * chipGap + 6;
+        notesTrayRect = {
+            static_cast<float>(trayX), static_cast<float>(trayY), static_cast<float>(trayW), static_cast<float>(trayH)};
+
+        const int chipW = (trayW - 6 - chipGap * (chipCols - 1)) / chipCols;
+        for (size_t i = 0; i < noteChipButtons.size(); ++i)
+        {
+            const int r = static_cast<int>(i) / chipCols;
+            const int c = static_cast<int>(i) % chipCols;
+            noteChipButtons[i]->setBounds(
+                trayX + 3 + c * (chipW + chipGap), trayY + 3 + r * (chipH + chipGap), chipW, chipH);
+        }
+
+        const int noteRowY = trayY + trayH + 6;
         const int learnH = 24;
-        instLearnButton.setBounds(panelX + innerPad + innerW - zoneInnerPad - learnW, noteRowY, learnW, learnH);
+        const int addW = 66;
+        const int learnW = trayW - addW - 6;
+        instLearnButton.setBounds(trayX, noteRowY, learnW, learnH);
+        instAddNoteButton.setBounds(trayX + learnW + 6, noteRowY, addW, learnH);
 
         const int zoneBoxBottom = noteRowY + learnH + 10;
         minimalZoneGroupRect = {static_cast<float>(panelX + innerPad),
@@ -2659,11 +2813,33 @@ void Editor::resized()
     const int previewH = 68;
     instCurvePreview.setBounds(panelX + 14, previewY, panelW - 28, previewH);
 
-    // Bottom row: NOTE label on left, LEARN button on right
-    const int noteRowY = previewY + previewH + 8;
-    const int learnW = 68;
-    const int learnH = 26;
-    instLearnButton.setBounds(panelX + panelW - 14 - learnW, noteRowY, learnW, learnH);
+    // Assigned MIDI note chips tray + LEARN / + ADD buttons
+    const int trayX = panelX + 14;
+    const int trayW = panelW - 28;
+    const int trayY = previewY + previewH + 8;
+    const int chipCols = 3;
+    const int chipGap = 4;
+    const int chipH = 20;
+    const int chipRows = std::max(1, static_cast<int>((noteChipButtons.size() + chipCols - 1) / chipCols));
+    const int trayH = chipRows * chipH + (chipRows - 1) * chipGap + 6;
+    notesTrayRect = {
+        static_cast<float>(trayX), static_cast<float>(trayY), static_cast<float>(trayW), static_cast<float>(trayH)};
+
+    const int chipW = (trayW - 6 - chipGap * (chipCols - 1)) / chipCols;
+    for (size_t i = 0; i < noteChipButtons.size(); ++i)
+    {
+        const int r = static_cast<int>(i) / chipCols;
+        const int c = static_cast<int>(i) % chipCols;
+        noteChipButtons[i]->setBounds(
+            trayX + 3 + c * (chipW + chipGap), trayY + 3 + r * (chipH + chipGap), chipW, chipH);
+    }
+
+    const int noteRowY = trayY + trayH + 5;
+    const int learnH = 24;
+    const int addW = 64;
+    const int learnW = trayW - addW - 6;
+    instLearnButton.setBounds(trayX, noteRowY, learnW, learnH);
+    instAddNoteButton.setBounds(trayX + learnW + 6, noteRowY, addW, learnH);
 
     leftPanelHeight = static_cast<float>((noteRowY + learnH + 12) - panelY);
 
@@ -2764,32 +2940,20 @@ void Editor::paint(juce::Graphics &g)
                        juce::Justification::centredLeft,
                        false);
 
-            // NOTE label inside grouped zone section
-            if (instLearnButton.isVisible())
+            // Assigned MIDI Notes tray inside grouped zone section
+            if (instLearnButton.isVisible() && !notesTrayRect.isEmpty())
             {
-                const float noteX = minimalZoneGroupRect.getX() + 8.0f;
-                const float noteY = static_cast<float>(instLearnButton.getY());
-                const float noteH = static_cast<float>(instLearnButton.getHeight());
-                const float noteW = static_cast<float>(instLearnButton.getX()) - noteX - 6.0f;
-
                 g.setColour(theme.trough);
-                g.fillRoundedRectangle(noteX, noteY + 1.0f, noteW, noteH - 2.0f, 4.0f);
+                g.fillRoundedRectangle(notesTrayRect, 4.0f);
+                g.setColour(theme.panelEdge.withAlpha(0.55f));
+                g.drawRoundedRectangle(notesTrayRect.reduced(0.5f), 4.0f, 1.0f);
 
-                const int samplerIdx = getActiveSamplerIndex();
-                const juce::String noteStr =
-                    (learningInstrument == samplerIdx && samplerIdx >= 0) ? "ARMED" : noteLabelFor(samplerIdx);
-                g.setFont(uiFont(10.5f).boldened());
-                g.setColour(theme.inkSoft);
-                g.drawText("NOTE",
-                           juce::Rectangle<float>(noteX + 6.0f, noteY, 38.0f, noteH),
-                           juce::Justification::centredLeft,
-                           false);
-                g.setFont(displayFont(12.5f));
-                g.setColour((learningInstrument == samplerIdx && samplerIdx >= 0) ? theme.accentWarm : theme.accent);
-                g.drawText(noteStr,
-                           juce::Rectangle<float>(noteX + 44.0f, noteY, std::max(10.0f, noteW - 50.0f), noteH),
-                           juce::Justification::centredRight,
-                           false);
+                if (noteChipButtons.empty())
+                {
+                    g.setFont(uiFont(10.0f).boldened());
+                    g.setColour(theme.inkSoft);
+                    g.drawText("NO NOTES ASSIGNED", notesTrayRect, juce::Justification::centred, false);
+                }
             }
 
             // Master Output Card + Stereo Slanted Meters
@@ -2872,33 +3036,19 @@ void Editor::paint(juce::Graphics &g)
                          1,
                          0.72f);
 
-        // Bottom note label in Left Panel
-        if (instLearnButton.isVisible())
+        // Assigned MIDI note chips tray in Left Panel
+        if (instLearnButton.isVisible() && !notesTrayRect.isEmpty())
         {
-            const float noteRowX = 24.0f + 14.0f;
-            const float noteRowY = static_cast<float>(instLearnButton.getY());
-            const float noteRowH = static_cast<float>(instLearnButton.getHeight());
-            const float noteMaxW = static_cast<float>(instLearnButton.getX()) - noteRowX - 4.0f;
+            g.setColour(theme.trough.withAlpha(0.75f));
+            g.fillRoundedRectangle(notesTrayRect, 3.0f);
+            drawSketchRect(g, notesTrayRect, theme.panelEdge.withAlpha(0.55f), 1.0f, 5);
 
-            g.setFont(displayFont(15.0f));
-            g.setColour(theme.ink);
-            const juce::String notePrefix = "NOTE: ";
-            const float pfxW = displayFont(15.0f).getStringWidthFloat(notePrefix);
-            g.drawText(notePrefix,
-                       juce::Rectangle<float>(noteRowX, noteRowY, pfxW, noteRowH),
-                       juce::Justification::centredLeft,
-                       false);
-
-            const int samplerIdx = getActiveSamplerIndex();
-            const juce::String noteStr =
-                (learningInstrument == samplerIdx && samplerIdx >= 0) ? "???" : noteLabelFor(samplerIdx);
-
-            g.setFont(displayFont(17.5f));
-            g.setColour(juce::Colour(0xffea8c16));
-            g.drawText(noteStr,
-                       juce::Rectangle<float>(noteRowX + pfxW, noteRowY, noteMaxW - pfxW, noteRowH),
-                       juce::Justification::centredLeft,
-                       false);
+            if (noteChipButtons.empty())
+            {
+                g.setFont(uiFont(11.0f));
+                g.setColour(theme.inkSoft);
+                g.drawText("NO NOTES", notesTrayRect, juce::Justification::centred, false);
+            }
         }
 
         // 5. "MASTER" title above Master Volume Knob

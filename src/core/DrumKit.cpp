@@ -341,8 +341,15 @@ DrumKit DrumKit::loadNativeGlorpKit(GlorpKitReader &reader, const std::string &a
     {
         KitChannel kc;
         kc.name = m.name;
-        kc.title = m.title;
+        kc.title = m.title.empty() ? m.name : m.title;
         kc.source = m.name;
+        kc.stereo = m.stereo;
+        kc.defaultLevel = m.defaultLevel;
+        kc.defaultPan = m.defaultPan;
+        kc.defaultPhaseInvert = m.defaultPhaseInvert;
+        kc.defaultOutputBus = m.defaultOutputBus;
+        kc.scope = m.scope;
+        kc.ownerPieceId = m.ownerPieceId;
         kit.channels.push_back(std::move(kc));
     }
 
@@ -461,17 +468,21 @@ DrumKit DrumKit::loadNativeGlorpKit(GlorpKitReader &reader, const std::string &a
             std::string rerr;
             kit.resolveChannels(inst, rerr);
 
-            // Suggested MIDI note
+            // Suggested MIDI notes (supports arbitrary multi-note zones + legacy note/alt-note)
             if (zoneSpec.note >= 0)
                 kit.suggestedMap[zoneSpec.note] = inst.displayName;
             if (zoneSpec.altNote >= 0)
                 kit.suggestedMap[zoneSpec.altNote] = inst.displayName;
+            for (int n : zoneSpec.notes)
+                if (n >= 0 && n <= 127)
+                    kit.suggestedMap[n] = inst.displayName;
 
             ZoneItem zi;
             zi.name = zoneSpec.name;
             zi.samplerIndex = inst.index;
             zi.note = zoneSpec.note;
             zi.altNote = zoneSpec.altNote;
+            zi.notes = zoneSpec.notes;
             zi.graphic = zoneSpec.graphic;
             lp.zones.push_back(std::move(zi));
 

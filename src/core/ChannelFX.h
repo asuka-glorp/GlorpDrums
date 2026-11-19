@@ -37,11 +37,11 @@ struct MicStripParams
     int outputBus = 0;         ///< 0 = Master 1/2, 1 = Out 3/4, 2 = Out 5/6 ...
     bool sendToMaster = false; ///< when routed to aux bus, also send to master
 
-    // FX rack settings
-    bool fxEnabled = true;
+    // FX rack settings (bypassed by default for raw unprocessed samples)
+    bool fxEnabled = false;
 
     // 3-Band Parametric EQ
-    bool eqEnabled = true;
+    bool eqEnabled = false;
     float eqLowGainDb = 0.0f;  ///< -12 .. +12 dB (Low Shelf at 80 Hz)
     float eqMidGainDb = 0.0f;  ///< -12 .. +12 dB (Peaking Mid)
     float eqMidFreq = 1000.0f; ///< 200 .. 6000 Hz
@@ -70,13 +70,13 @@ struct MicStripParams
 /// Parameters for the Master mixer channel.
 struct MasterStripParams
 {
-    float level = 1.0f;         ///< linear master gain (0 dB unity default)
-    float pan = 0.0f;           ///< -1.0 .. +1.0
-    bool limiterEnabled = true; ///< fast transparent soft limiter
-    float reverbReturn = 0.25f; ///< wet reverb return level (0.0 .. 1.0)
-    float reverbSize = 0.45f;   ///< room size (0.0 .. 1.0)
-    float reverbDamp = 0.40f;   ///< high frequency damping (0.0 .. 1.0)
-    float reverbWidth = 0.85f;  ///< stereo width (0.0 .. 1.0)
+    float level = 1.0f;          ///< linear master gain (0 dB unity default)
+    float pan = 0.0f;            ///< -1.0 .. +1.0
+    bool limiterEnabled = false; ///< bypassed by default for raw unprocessed output
+    float reverbReturn = 0.0f;   ///< wet reverb return level (0.0 .. 1.0)
+    float reverbSize = 0.45f;    ///< room size (0.0 .. 1.0)
+    float reverbDamp = 0.40f;    ///< high frequency damping (0.0 .. 1.0)
+    float reverbWidth = 0.85f;   ///< stereo width (0.0 .. 1.0)
 };
 
 //==============================================================================

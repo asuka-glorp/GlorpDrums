@@ -98,6 +98,7 @@ class Editor
     void buildControls();
     void buildLogicalInstruments();
     void rebuildZoneButtons();
+    void rebuildNoteChips();
 
     void bindInstrumentKnobs();
     void updateInstrumentDisplay();
@@ -111,7 +112,8 @@ class Editor
     juce::PopupMenu buildMidiMenu();
     juce::PopupMenu buildSettingsMenu();
 
-    void armLearn(int samplerIndex);
+    void armLearn(int samplerIndex, bool addExtra = false);
+    void removeNoteAssignment(int midiNote);
     void promptLoadKitFile();
     void promptSaveMapPreset();
 
@@ -229,6 +231,12 @@ class Editor
       public:
         LearnButton() : juce::Button("LEARN") {}
         void setLearning(bool learning);
+        void setLabels(const juce::String &idle, const juce::String &armed)
+        {
+            idleLabel = idle;
+            armedLabel = armed;
+            repaint();
+        }
         void setTheme(const Theme &t)
         {
             theme = t;
@@ -238,6 +246,26 @@ class Editor
 
       private:
         bool isLearning_ = false;
+        juce::String idleLabel {"LEARN"};
+        juce::String armedLabel {"HIT PAD..."};
+        Theme theme = Theme::sketch();
+    };
+
+    class NoteChipButton : public juce::Button
+    {
+      public:
+        NoteChipButton(int midiNote, const juce::String &label);
+        int getMidiNote() const noexcept { return noteNumber; }
+        void setTheme(const Theme &t)
+        {
+            theme = t;
+            repaint();
+        }
+        void paintButton(juce::Graphics &g, bool isHover, bool isDown) override;
+
+      private:
+        int noteNumber = -1;
+        juce::String noteLabel;
         Theme theme = Theme::sketch();
     };
 
@@ -343,7 +371,9 @@ class Editor
 
     CurveButton instCurveButton;
     VelocityCurvePreview instCurvePreview;
+    std::vector<std::unique_ptr<NoteChipButton>> noteChipButtons;
     LearnButton instLearnButton;
+    LearnButton instAddNoteButton;
 
     // E-Drum Setup Wizard Overlay
     std::unique_ptr<EDrumWizard> edrumWizard;
@@ -354,12 +384,14 @@ class Editor
     std::vector<LogicalInstrument> logicalInstruments;
     int selectedLogicalIndex = 0;
     int learningInstrument = -1;
+    bool learningAddMode = false;
     bool wasLearning = false;
 
     float leftPanelHeight = 440.0f;
     juce::Rectangle<float> minimalControlsCardRect;
     juce::Rectangle<float> minimalZoneGroupRect;
     juce::Rectangle<float> minimalMasterCardRect;
+    juce::Rectangle<float> notesTrayRect;
     float minimalMasterLevelL = 0.0f;
     float minimalMasterLevelR = 0.0f;
 

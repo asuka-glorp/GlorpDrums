@@ -15,8 +15,8 @@
 #    ifndef _WIN32_WINNT
 #        define _WIN32_WINNT 0x0602
 #    endif
-#    include <windows.h>
 #    include <memoryapi.h>
+#    include <windows.h>
 #endif
 
 namespace glorp
@@ -261,18 +261,21 @@ bool parseWavBytes(const std::string &identifier,
         const auto chunkSize = readU32(chunk + 4);
         const auto body = pos + 8;
 
-        if (body + chunkSize > size)
+        if (std::memcmp(chunk, "data", 4) == 0)
+        {
+            samples = data + body;
+            samplesSize = static_cast<std::uint32_t>(std::min<std::size_t>(chunkSize, size - body));
+            if (body + chunkSize > size)
+                break;
+        }
+        else if (body + chunkSize > size)
+        {
             break;
-
-        if (std::memcmp(chunk, "fmt ", 4) == 0 && chunkSize >= 16)
+        }
+        else if (std::memcmp(chunk, "fmt ", 4) == 0 && chunkSize >= 16)
         {
             fmt = data + body;
             fmtSize = chunkSize;
-        }
-        else if (std::memcmp(chunk, "data", 4) == 0)
-        {
-            samples = data + body;
-            samplesSize = chunkSize;
         }
 
         pos = body + chunkSize + (chunkSize & 1u);

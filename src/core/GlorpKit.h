@@ -39,6 +39,12 @@ struct GlorpMic
     std::string name;
     std::string title;
     float defaultLevel = 1.0f;
+    float defaultPan = 0.0f;
+    bool stereo = false;
+    bool defaultPhaseInvert = false;
+    int defaultOutputBus = 0;
+    std::string scope = "shared"; // "shared" (kit-wide) | "piece" (instrument-local)
+    std::string ownerPieceId;     // piece ID when scope == "piece"
 };
 
 struct GlorpGraphic
@@ -73,6 +79,7 @@ struct GlorpZoneSpec
     std::string graphic;
     int note = -1;
     int altNote = -1;
+    std::vector<int> notes;
     float power = 1.0f;
     int roundRobin = 1;
     int velocityLayers = 0;

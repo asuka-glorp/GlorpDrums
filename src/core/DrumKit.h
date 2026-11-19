@@ -58,6 +58,13 @@ struct KitChannel
     std::string name;
     std::string title;
     std::string source; ///< older kits call the microphone attribute "microphone"
+    bool stereo = false;
+    float defaultLevel = 1.0f;
+    float defaultPan = 0.0f;
+    bool defaultPhaseInvert = false;
+    int defaultOutputBus = 0;
+    std::string scope = "shared";
+    std::string ownerPieceId;
 };
 
 /** Ties one instrument-side channel to one kit channel.
@@ -157,6 +164,7 @@ struct DrumKit
         int samplerIndex = -1;
         int note = -1;
         int altNote = -1;
+        std::vector<int> notes;
         std::string graphic;
     };
 

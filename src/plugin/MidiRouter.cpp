@@ -64,16 +64,19 @@ bool MidiRouter::processMidiMessage(const juce::MidiMessage &message,
             std::snprintf(learnBuf, sizeof(learnBuf), "LEARN control=%s", learnedControl.toRawUTF8());
         DebugLog::instance().pushRealtimeEvent("MIDI", learnBuf);
 
-        // Learning a note on an instrument's callout also makes that note
-        // trigger the instrument, which is what the user actually meant.
-        if (message.isNoteOn() && learnedControl.startsWith("note"))
+        // Learning a note on an instrument's controls binds that pad to trigger
+        // the instrument ("note<idx>" replaces primary; "addnote<idx>" adds another pad).
+        if (message.isNoteOn() && (learnedControl.startsWith("note") || learnedControl.startsWith("addnote")))
         {
-            const auto index = learnedControl.substring(4).getIntValue();
+            const bool isAdd = learnedControl.startsWith("addnote");
+            const auto index = learnedControl.substring(isAdd ? 7 : 4).getIntValue();
 
             if (index >= 0 && index < sampler.numInstruments())
             {
-                midiMap.clearInstrument(index);
-                midiMap.assignNote(message.getNoteNumber(), index);
+                if (isAdd)
+                    midiMap.assignNote(message.getNoteNumber(), index, true);
+                else
+                    midiMap.replacePrimaryNote(message.getNoteNumber(), index, true);
             }
 
             consumedByLearn = false; // let it sound as well as being learned
@@ -90,7 +93,7 @@ bool MidiRouter::processMidiMessage(const juce::MidiMessage &message,
                                       message.isNoteOn(),
                                       message.getChannel() + 1);
 
-        if (control.isNotEmpty() && !control.startsWith("note"))
+        if (control.isNotEmpty() && !control.startsWith("note") && !control.startsWith("addnote"))
         {
             // Notifying the host from here would allocate and post a message,
             // which the audio thread must never do. Queue it and let the
@@ -390,7 +393,7 @@ std::vector<MapPreset> MidiRouter::getAvailablePresets()
 
 void MidiRouter::beginMidiLearn(const juce::String &controlId)
 {
-    midiMap.beginLearn(controlId.toStdString(), controlId.startsWith("note"));
+    midiMap.beginLearn(controlId.toStdString(), controlId.startsWith("note") || controlId.startsWith("addnote"));
 }
 
 void MidiRouter::cancelMidiLearn()

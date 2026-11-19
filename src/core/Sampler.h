@@ -346,6 +346,7 @@ class Sampler
     void pushHitEvent(const HitEvent &event) noexcept;
 
     static constexpr int maxVoices = config::MAX_VOICES;
+    static constexpr int maxMicChannels = 64;
 
     // -- audio thread state ------------------------------------------------
     VoicePool pool;

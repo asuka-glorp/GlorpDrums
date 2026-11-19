@@ -12,7 +12,7 @@ class GlorpKitEditorMainWindow : public juce::DocumentWindow
 {
   public:
     GlorpKitEditorMainWindow(const juce::String &name, const juce::String &commandLine)
-        : DocumentWindow(name, juce::Colour(0xff2b2620), DocumentWindow::allButtons)
+        : DocumentWindow(name, juce::Colour(0xff181a22), DocumentWindow::allButtons)
     {
         setUsingNativeTitleBar(true);
 
@@ -25,7 +25,7 @@ class GlorpKitEditorMainWindow : public juce::DocumentWindow
         setContentOwned(editorComp, true);
 
         setResizable(true, true);
-        setResizeLimits(1024, 680, 3840, 2160);
+        setResizeLimits(1080, 700, 3840, 2160);
         centreWithSize(getWidth(), getHeight());
         setVisible(true);
 
@@ -35,12 +35,13 @@ class GlorpKitEditorMainWindow : public juce::DocumentWindow
                 peer->setIcon(icon);
         }
 
-        // Allow passing a .glorpkit or DrumGizmo .xml file path on the command line
+        // Allow passing a .glorpproj, .glorpkit, or DrumGizmo .xml file path on the command line
         auto args = juce::StringArray::fromTokens(commandLine, true);
         for (const auto &rawArg : args)
         {
             juce::String cleaned = rawArg.unquoted().trim();
-            if (cleaned.endsWithIgnoreCase(".glorpkit") || cleaned.endsWithIgnoreCase(".xml"))
+            if (cleaned.endsWithIgnoreCase(".glorpproj") || cleaned.endsWithIgnoreCase(".glorpkit")
+                || cleaned.endsWithIgnoreCase(".xml"))
             {
                 juce::File f(cleaned);
                 if (f.existsAsFile())
@@ -69,7 +70,7 @@ class GlorpKitEditorApplication : public juce::JUCEApplication
 
     void initialise(const juce::String &commandLine) override
     {
-        mainWindow = std::make_unique<GlorpKitEditorMainWindow>("GlorpKit Studio - .glorpkit v2.0 Editor", commandLine);
+        mainWindow = std::make_unique<GlorpKitEditorMainWindow>("GlorpKit Studio v3.0", commandLine);
     }
 
     void shutdown() override { mainWindow.reset(); }

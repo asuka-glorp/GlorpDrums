@@ -59,11 +59,19 @@ class MidiMap
     MidiMap();
 
     // -- note assignments --------------------------------------------------
-    /// Assigns a note to an instrument. Returns false if the note was already
-    /// taken by a different instrument and `steal` is false.
+    /// Assigns an additional (or first) note to an instrument without erasing
+    /// other notes already mapped to the same instrument. Returns false if the
+    /// note was already taken by a different instrument and `steal` is false.
     bool assignNote(int note, int instrumentIndex, bool steal = true);
 
-    /// Removes any note assigned to this instrument.
+    /// Replaces the primary (first) note assigned to `instrumentIndex` with
+    /// `note`, keeping any secondary notes mapped to the same instrument.
+    bool replacePrimaryNote(int note, int instrumentIndex, bool steal = true);
+
+    /// Removes a single MIDI note assignment. Returns true if it was mapped.
+    bool removeNote(int note);
+
+    /// Removes all notes assigned to this instrument.
     void clearInstrument(int instrumentIndex);
 
     /// Replaces the entire CC/control automation binding list.
@@ -72,8 +80,11 @@ class MidiMap
     /// Instrument triggered by a note, or -1.
     int instrumentForNote(int note) const noexcept;
 
-    /// Note assigned to an instrument, or -1.
+    /// Primary note assigned to an instrument, or -1.
     int noteForInstrument(int instrumentIndex) const noexcept;
+
+    /// All MIDI notes assigned to an instrument (primary first).
+    std::vector<int> notesForInstrument(int instrumentIndex) const;
 
     const std::map<int, int> &noteAssignments() const noexcept { return noteToInstrument; }
 
@@ -153,7 +164,7 @@ class MidiMap
 
   private:
     std::map<int, int> noteToInstrument;
-    std::map<int, int> instrumentToNote;
+    std::map<int, std::vector<int>> instrumentToNotes;
     std::vector<MidiBinding> bindings_;
 
     std::unique_ptr<std::string> learningControlId_;

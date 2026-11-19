@@ -1,6 +1,10 @@
 /*
-    GlorpKitEditorWindow.h - Standalone graphical .glorpkit Studio editor UI & audio preview engine.
-    Follows the hand-drawn comic/sketch aesthetic of GlorpDrums (Theme::sketch() & Theme::dark()).
+    GlorpKitEditorWindow.h - GlorpKit Studio v3.0 standalone drumkit architect.
+    Minimal Dark / Light 4-tab studio shell:
+      - MICS    : Shared (Kit-Wide) & Piece-Local Close Microphone Manager
+      - SAMPLES : Scoped Multi-Mic Drop Lanes, 32x16 Vel/RR Matrix & Live Audition Mini-Mixer
+      - STAGE   : Full-width 2D Visual Kit Stage Canvas, Safe Zone, Z-Order & .PNG/.ORA Artwork
+      - EXPORT  : Kit Metadata, Pre-Flight Health Audit, .glorpproj Workspace & Async .glorpkit Builder
 */
 
 #pragma once
@@ -11,6 +15,9 @@
 #include "GlorpKitProject.h"
 #include "OpenRasterImportDialog.h"
 #include "OpenRasterReader.h"
+#include "SmartFolderImporter.h"
+#include "SmartImportOverlay.h"
+#include "StudioWorkspaces.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -20,6 +27,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -34,16 +42,30 @@ class GlorpKitEditorComponent
     , private juce::Timer
 {
   public:
+    enum class StudioTab
+    {
+        mics = 0,
+        samples = 1,
+        stage = 2,
+        exportKit = 3
+    };
+
     GlorpKitEditorComponent(bool enableAudioDevice = true);
     ~GlorpKitEditorComponent() override;
+
+    // -- Workspace Tabs ------------------------------------------------------
+    void setActiveTab(StudioTab tab);
+    StudioTab getActiveTab() const noexcept { return activeTab; }
 
     // -- Project & State Accessors (also used by automated verification tests) --
     GlorpKitProject &getProject() noexcept { return project; }
     const GlorpKitProject &getProject() const noexcept { return project; }
 
     void reloadProjectIntoEngine();
+    void reloadActiveZoneIntoEngine();
     bool openKitFile(const juce::File &file);
     bool saveGlorpKitFile(const juce::File &targetFile);
+    bool saveWorkspaceProjectFile(const juce::File &targetFile);
 
     void setDarkTheme(bool dark);
     bool isDarkTheme() const noexcept { return theme.isDark; }
@@ -68,14 +90,26 @@ class GlorpKitEditorComponent
     }
     bool isPreviewMode() const noexcept { return previewKitMode; }
 
-    bool isOraOverlayActive() const noexcept { return oraOverlay != nullptr; }
+    bool isOraOverlayActive() const noexcept { return oraOverlay != nullptr && oraOverlay->isVisible(); }
     OpenRasterModalOverlay *getOraOverlay() noexcept { return oraOverlay.get(); }
     void dismissOraOverlay()
     {
-        oraOverlay.reset();
+        retireOverlayAsync(std::move(oraOverlay));
         repaint();
     }
     void importOpenRasterFile(const juce::File &file);
+
+    void openSmartImportForDirectory(const juce::File &dir);
+    bool isSmartImportOverlayActive() const noexcept
+    {
+        return smartImportOverlay != nullptr && smartImportOverlay->isVisible();
+    }
+    SmartImportOverlay *getSmartImportOverlay() noexcept { return smartImportOverlay.get(); }
+    void dismissSmartImportOverlay()
+    {
+        retireOverlayAsync(std::move(smartImportOverlay));
+        repaint();
+    }
 
     // -- Undo / Redo History -------------------------------------------------
     void pushUndoState(const juce::String &actionDescription);
@@ -86,8 +120,8 @@ class GlorpKitEditorComponent
 
     juce::Rectangle<float> getPieceSpriteBounds(int idx) const
     {
-        if (idx >= 0 && idx < (int) pieceSprites.size())
-            return pieceSprites[(size_t) idx].canvasBounds;
+        if (idx >= 0 && idx < static_cast<int>(pieceSprites.size()))
+            return pieceSprites[static_cast<size_t>(idx)].canvasBounds;
         return {};
     }
     juce::Rectangle<float> getCanvasViewportBounds() const noexcept { return canvasViewportBounds; }
@@ -128,6 +162,7 @@ class GlorpKitEditorComponent
     void mouseDown(const juce::MouseEvent &e) override;
     void mouseDrag(const juce::MouseEvent &e) override;
     void mouseUp(const juce::MouseEvent &e) override;
+    void mouseDoubleClick(const juce::MouseEvent &e) override;
     void mouseMove(const juce::MouseEvent &e) override;
     void mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &wheel) override;
     bool keyPressed(const juce::KeyPress &key) override;
@@ -155,15 +190,37 @@ class GlorpKitEditorComponent
     Sampler sampler;
     juce::AudioDeviceManager deviceManager;
     bool audioDeviceActive = false;
+    bool engineHasFullKit = false;
 
-    Theme theme = Theme::sketch();
+    Theme theme = Theme::minimalDark();
     juce::Colour hitGlowColour {0xffff8200};
+    std::unique_ptr<juce::Drawable> logoDrawable;
+
+    StudioTab activeTab = StudioTab::samples;
+
+    // -- Modular Child Workspaces & Overlays ---------------------------------
+    std::unique_ptr<MicsWorkspace> micsWorkspace;
+    std::unique_ptr<ExportWorkspace> exportWorkspace;
+    std::unique_ptr<OpenRasterModalOverlay> oraOverlay;
+    std::unique_ptr<SmartImportOverlay> smartImportOverlay;
 
     // -- Selection State -----------------------------------------------------
-    int selectedPieceIdx = 4; // Default to Snare
+    int selectedPieceIdx = -1;
     int selectedZoneIdx = 0;
     int selectedHitIdx = 0;
     bool midiLearnArmed = false;
+    bool midiLearnAddMode = false;
+
+    // Live Audition Mini-Mixer overrides (per mic name, survives zone reloads)
+    struct AuditionMicOverride
+    {
+        float level = 1.0f;
+        bool mute = false;
+        bool solo = false;
+        bool phaseInvert = false;
+    };
+    std::map<std::string, AuditionMicOverride> auditionMicOverrides;
+    void syncAuditionOverridesToSampler();
 
     // -- Canvas & Sprite Cache -----------------------------------------------
     struct CachedSprite
@@ -176,67 +233,28 @@ class GlorpKitEditorComponent
     std::map<std::string, juce::Image> builtinImages;
     std::vector<CachedSprite> pieceSprites;
     std::vector<float> selectedHitWaveform;
+    std::string waveformPreviewMic;
 
     bool snapToGrid = true;
     bool showSafeZone = true;
-    bool showStageGuides = true;
     bool previewKitMode = false;
     bool isDraggingCanvasPiece = false;
     bool isResizingCanvasPiece = false;
-    bool isDraggingLayerRow = false;
-    int dragLayerPieceIndex = -1;
-    float dragLayerStartMouseY = 0.0f;
     juce::Point<float> dragStartPos;
     float dragStartX = 0.0f;
     float dragStartY = 0.0f;
     float dragStartW = 160.0f;
 
-    juce::String statusBannerText = "Ready — Drag pieces on the 2D canvas or drop WAV samples into the matrix";
+    juce::String statusBannerText = "Ready — Use Smart Import... to scan a studio folder, or add pieces on the left.";
     float statusBannerAlpha = 0.0f;
 
     // -- Guided First-Time Tutorial State ------------------------------------
     bool tutorialActive = false;
-    int tutorialStep = 0; // 0..4 (5 steps)
+    int tutorialStep = 0;
     juce::Rectangle<float> tutorialCardBounds;
     juce::Rectangle<float> tutorialPrevBtnBounds;
     juce::Rectangle<float> tutorialNextBtnBounds;
     juce::Rectangle<float> tutorialSkipBtnBounds;
-
-    // -- Interactive Hit-Test Geometries -------------------------------------
-    // Top Header
-    juce::Rectangle<float> headerBounds;
-    juce::Rectangle<float> btnNewKit, btnOpenKit, btnImportDg, btnImportOra, btnSaveKit;
-    juce::Rectangle<float> btnUndo, btnRedo;
-    juce::Rectangle<float> pillKitMeta, btnGlowColor, btnAudioSettings, btnTour, btnThemeToggle;
-
-    // Left Panel (Z-Layer Stack & Mic Buses)
-    juce::Rectangle<float> leftPanelBounds;
-    juce::Rectangle<float> btnAddPiece, btnDupPiece, btnDelPiece;
-    struct LayerRowHit
-    {
-        int pieceIndex = 0;
-        juce::Rectangle<float> rowBounds;
-        juce::Rectangle<float> visBounds;
-        juce::Rectangle<float> upBounds;
-        juce::Rectangle<float> downBounds;
-        juce::Rectangle<float> hitBounds;
-    };
-    std::vector<LayerRowHit> layerRowHits;
-    juce::Rectangle<float> micBoxBounds, btnAddMic;
-    struct MicPillHit
-    {
-        int micIndex = 0;
-        juce::Rectangle<float> bounds;
-        juce::Rectangle<float> deleteBounds;
-    };
-    std::vector<MicPillHit> micPillHits;
-
-    // Center-Top Panel (2D Stage Canvas)
-    juce::Rectangle<float> canvasPanelBounds;
-    juce::Rectangle<float> canvasViewportBounds;
-    juce::Rectangle<float> btnSnapGrid, btnSafeZone, btnStageGuides, btnPreviewKit, btnBringFront, btnSendBack,
-        btnResetLayout;
-    juce::Rectangle<float> btnBlankAddPiece, btnBlankImportFolder, btnBlankImportOra;
 
     // -- Undo / Redo History Stack -------------------------------------------
     struct HistorySnapshot
@@ -251,17 +269,75 @@ class GlorpKitEditorComponent
     GlorpKitProject preInteractionProject;
     bool isCapturingInteraction = false;
 
-    // Center-Bottom Panel (Articulation Zones & Velocity/RR Matrix)
-    juce::Rectangle<float> matrixPanelBounds;
-    juce::Rectangle<float> btnAutoPower, btnImportWavs, btnDeleteZone;
+    // -- Layout Geometries ---------------------------------------------------
+    juce::Rectangle<float> headerBounds;
+    juce::Rectangle<float> tabMicsBounds, tabSamplesBounds, tabStageBounds, tabExportBounds;
+    juce::Rectangle<float> btnNewKit, btnOpenKit, btnSmartImport, btnSaveProj, btnBuildKit;
+    juce::Rectangle<float> btnUndo, btnRedo, btnAudioSettings, btnTour, btnThemeToggle;
+
+    // Left Persistent Kit Tree Sidebar
+    juce::Rectangle<float> leftPanelBounds;
+    juce::Rectangle<float> treeViewportBounds;
+    juce::Rectangle<float> btnAddPiece, btnDupPiece, btnDelPiece;
+    juce::TextEditor pieceFilterEditor;
+    std::set<std::string> expandedPieces;
+    float treeScrollY = 0.0f;
+    float treeContentH = 0.0f;
+
+    struct TreeRowHit
+    {
+        int pieceIndex = -1;
+        int zoneIndex = -1; // -1 = piece row, >=0 = zone row
+        juce::Rectangle<float> rowBounds;
+        juce::Rectangle<float> expandBounds;
+        juce::Rectangle<float> visBounds;
+        juce::Rectangle<float> upBounds;
+        juce::Rectangle<float> downBounds;
+        juce::Rectangle<float> hitBounds;
+    };
+    std::vector<TreeRowHit> treeRowHits;
+
+    // Main Content Area (right of Left Sidebar)
+    juce::Rectangle<float> mainAreaBounds;
+
+    // -- SAMPLES WORKSPACE GEOMETRY ------------------------------------------
+    juce::Rectangle<float> samplesMainBounds;
+    juce::Rectangle<float> samplesRightBounds;
+    juce::Rectangle<float> zoneHeaderBounds;
+    juce::Rectangle<float> micStripBounds;
+    juce::Rectangle<float> matrixAreaBounds;
+    juce::Rectangle<float> miniMixerBounds;
+
+    juce::Rectangle<float> zoneTabBarBounds, btnZoneScrollLeft, btnZoneScrollRight;
+    juce::Rectangle<float> btnAddZone, btnDeleteZone;
     juce::Rectangle<float> btnVelDown, pillVelCount, btnVelUp;
     juce::Rectangle<float> btnRrDown, pillRrCount, btnRrUp;
-    juce::Rectangle<float> btnTargetMic;
-    std::string targetImportMic = "close";
-    juce::Rectangle<float> zoneTabBarBounds, btnZoneScrollLeft, btnZoneScrollRight;
+    juce::Rectangle<float> btnAutoPower, btnImportZoneWavs, btnImportZoneFolder;
     float zoneScrollX = 0.0f;
     float maxZoneScrollX = 0.0f;
     float matrixScrollY = 0.0f;
+
+    // Active mic filter ("*" = ALL MICS view; otherwise a specific mic ID)
+    std::string activeMicFilter = "*";
+    std::string targetImportMic = "close";
+    float micStripScrollX = 0.0f;
+
+    struct MicDropLaneHit
+    {
+        std::string micId; // "*" for ALL MICS
+        juce::Rectangle<float> bounds;
+        juce::Rectangle<float> addBtnBounds;
+    };
+    std::vector<MicDropLaneHit> micDropLaneHits;
+
+    struct ZoneTabHit
+    {
+        int zoneIndex = -1;
+        juce::Rectangle<float> bounds;
+    };
+    std::vector<ZoneTabHit> zoneTabHits;
+    std::vector<MatrixCellHit> matrixCellHits;
+
     bool isDraggingMatrixHit = false;
     bool isPotentialMatrixDrag = false;
     int dragMatrixHitIdx = -1;
@@ -270,22 +346,20 @@ class GlorpKitEditorComponent
     juce::Point<float> dragMatrixMousePos;
     juce::Point<float> dragMatrixStartPos;
 
-    struct ZoneTabHit
+    // Samples Right Inspector: Zone Notes + Hit Waveform + Scrollable Mic Layers
+    juce::Rectangle<float> zoneNotesCardBounds;
+    juce::Rectangle<float> hitInspectorCardBounds;
+    juce::Rectangle<float> btnMidiLearn, btnMidiAddNote, btnChokeTarget;
+    struct NoteChipHit
     {
-        int zoneIndex = -1; // -1 = "+ Add Zone"
+        int midiNote = -1;
         juce::Rectangle<float> bounds;
     };
-    std::vector<ZoneTabHit> zoneTabHits;
-    std::vector<MatrixCellHit> matrixCellHits;
+    std::vector<NoteChipHit> noteChipHits;
 
-    // Right Panel (Piece, Zone & Sample Inspector)
-    juce::Rectangle<float> rightPanelBounds;
-    juce::Rectangle<float> cardPieceBounds, cardZoneBounds, cardSampleBounds;
-    juce::Rectangle<float> btnLoadCustomPng, btnBuiltinAsset, btnAlignGuide, btnOutputBus, btnChokeGroup;
-    juce::Rectangle<float> pillNormX, pillNormY, pillNormW, pillZOrder;
-    juce::Rectangle<float> btnMidiNote, btnAltNote, btnMidiLearn, btnChokeTarget, btnPlaySample;
-    juce::Rectangle<float> btnPieceMic, btnZoneMic, btnAddMicLayer;
-    juce::Rectangle<float> waveformPreviewBounds;
+    juce::Rectangle<float> btnPlaySample, waveformPreviewBounds, btnAddMicLayer;
+    juce::Rectangle<float> hitMicListBounds;
+    float hitMicListScrollY = 0.0f;
     struct MicAssignRowHit
     {
         int micSampleIdx = -1;
@@ -296,12 +370,38 @@ class GlorpKitEditorComponent
     };
     std::vector<MicAssignRowHit> micAssignHits;
 
-    // Inline Editors for Piece Name / Kit Title
+    // Live Audition Mini-Mixer Strip
+    float miniMixerScrollX = 0.0f;
+    struct MiniMixerStripHit
+    {
+        std::string micId;
+        juce::Rectangle<float> stripBounds;
+        juce::Rectangle<float> soloBounds;
+        juce::Rectangle<float> muteBounds;
+        juce::Rectangle<float> phaseBounds;
+        juce::Rectangle<float> faderBounds;
+    };
+    std::vector<MiniMixerStripHit> miniMixerHits;
+    std::string draggingMiniMixerMic;
+    juce::Rectangle<float> draggingMiniMixerTrack;
+
+    // -- STAGE WORKSPACE GEOMETRY --------------------------------------------
+    juce::Rectangle<float> canvasPanelBounds;
+    juce::Rectangle<float> canvasViewportBounds;
+    juce::Rectangle<float> stageInspectorBounds;
+    juce::Rectangle<float> btnSnapGrid, btnSafeZone, btnPreviewKit, btnBringFront, btnSendBack, btnResetLayout;
+    juce::Rectangle<float> btnStageImportOra, btnStageImportPngs, btnGlowColor;
+    juce::Rectangle<float> btnBlankAddPiece, btnBlankSmartImport, btnBlankImportOra;
+    juce::Rectangle<float> btnLoadCustomPng, btnBuiltinAsset, btnOutputBus, btnChokeGroup;
+    juce::Rectangle<float> pillNormX, pillNormY, pillNormW, pillZOrder;
+
+    // Inline TextEditors (shown only on relevant tabs)
     juce::TextEditor pieceNameEditor;
     juce::TextEditor pieceIdEditor;
     juce::TextEditor zoneNameEditor;
     bool suppressEditorCallbacks = false;
 
+    // -- Synth Audition Fallback (when zone has no audio files yet) ----------
     struct AuditionSynthVoice
     {
         bool active = false;
@@ -314,19 +414,8 @@ class GlorpKitEditorComponent
         float filterState = 0.0f;
     } synthVoice;
     void startAuditionSynth(int pieceIdx, float velocity);
-    void showAudioSettingsDialog();
-    void promptRenameMic(int micIndex);
-    void promptDeleteMic(int micIndex);
-    void promptRenamePiece(int pieceIndex);
-    void promptRenameZone(int pieceIndex, int zoneIndex);
-    void promptSelectTargetMic();
-    void promptRoutePieceMic(int pieceIndex);
-    void promptRouteZoneMic(int pieceIndex, int zoneIndex);
-    void promptReassignMicForSample(int micSampleIdx);
-    void promptAddMicLayerToSelectedHit();
-    void deleteMicLayerFromSelectedHit(int micSampleIdx);
 
-    // -- Internal Helpers ----------------------------------------------------
+    // -- Dialogs & Helpers ---------------------------------------------------
     void loadBuiltinSprites();
     void rebuildPieceSprites();
     void computeCanvasPieceBounds();
@@ -337,33 +426,37 @@ class GlorpKitEditorComponent
     void showStatusToast(const juce::String &text);
     void loadFirstTimeTutorialPreference();
     void saveFirstTimeTutorialPreference(bool completed);
+    void updateChildVisibility();
+    void retireOverlayAsync(std::unique_ptr<juce::Component> overlay);
+    std::vector<std::unique_ptr<juce::Component>> retiredOverlays;
 
-    void promptOpenKit();
-    void promptImportDrumGizmo();
+    void showAudioSettingsDialog();
+    void promptOpenAny();
+    void promptSaveWorkspaceProject();
+    void promptSmartImportFolder();
     void promptImportOpenRaster();
     void applyOpenRasterImport(const juce::File &file, const OraDocument &doc, const OraImportResult &res);
-    void promptSaveGlorpKit();
     void promptLoadCustomPng();
-    void promptImportWavsForCurrentZone(const std::string &targetMic = "close");
+    void promptImportWavsForMic(const std::string &micId);
     void promptImportWavForSpecificCell(int velLayer, int roundRobin);
     void showMatrixCellContextMenu(const MatrixCellHit &cell);
-    void showCustomGlowColorPicker();
     void showHitGlowColorMenu();
+    void showCustomGlowColorPicker();
     void showBuiltinAssetMenu();
-    void showAlignGuideMenu();
     void showOutputBusMenu();
     void showChokeGroupMenu();
-    void showMidiNoteMenu();
-    void showKitMetadataDialog();
-    void promptRenameKit();
+    void showChokeTargetMenu();
+    void promptAddZone();
+    void promptReassignMicForSample(int micSampleIdx);
+    void promptAddMicLayerToSelectedHit();
+    void deleteMicLayerFromSelectedHit(int micSampleIdx);
+    void promptAddPiece();
 
-    std::unique_ptr<OpenRasterModalOverlay> oraOverlay;
-
+    // -- Painting Helpers ----------------------------------------------------
     void paintHeader(juce::Graphics &g);
-    void paintLeftPanel(juce::Graphics &g);
-    void paintCanvasPanel(juce::Graphics &g);
-    void paintMatrixPanel(juce::Graphics &g);
-    void paintRightInspector(juce::Graphics &g);
+    void paintLeftKitTree(juce::Graphics &g);
+    void paintSamplesWorkspace(juce::Graphics &g);
+    void paintStageWorkspace(juce::Graphics &g);
     void paintGuidedTutorialOverlay(juce::Graphics &g);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GlorpKitEditorComponent)

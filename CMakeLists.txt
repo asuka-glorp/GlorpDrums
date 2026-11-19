@@ -255,6 +255,9 @@ if(GLORP_BUILD_KIT_EDITOR)
         src/editor_app/Main.cpp
         src/editor_app/GlorpKitEditorWindow.cpp
         src/editor_app/GlorpKitProject.cpp
+        src/editor_app/SmartFolderImporter.cpp
+        src/editor_app/SmartImportOverlay.cpp
+        src/editor_app/StudioWorkspaces.cpp
         src/core/GlorpKitWriter.cpp
         src/core/GlorpKit.cpp
         src/core/DrumKit.cpp
@@ -334,6 +337,9 @@ if(GLORP_BUILD_TESTS)
         add_executable(${ui_test_target} EXCLUDE_FROM_ALL test/${ui_test_target}.cpp
             src/editor_app/GlorpKitProject.cpp
             src/editor_app/GlorpKitEditorWindow.cpp
+            src/editor_app/SmartFolderImporter.cpp
+            src/editor_app/SmartImportOverlay.cpp
+            src/editor_app/StudioWorkspaces.cpp
         )
         target_include_directories(${ui_test_target} PRIVATE
             src src/core src/plugin src/ui src/practice src/editor_app
