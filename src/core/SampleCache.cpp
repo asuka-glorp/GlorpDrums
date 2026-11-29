@@ -15,8 +15,10 @@
 #    ifndef _WIN32_WINNT
 #        define _WIN32_WINNT 0x0602
 #    endif
-#    include <memoryapi.h>
+// clang-format off
 #    include <windows.h>
+#    include <memoryapi.h>
+// clang-format on
 #endif
 
 namespace glorp
