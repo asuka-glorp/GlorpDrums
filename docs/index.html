@@ -28,7 +28,7 @@
     })();
   </script>
   <title>GlorpDrums — Open-Source Acoustic Drum Sampler</title>
-  <meta name="description" content="A sample-based acoustic drum plugin and standalone workstation built with JUCE and C++20 for Linux and Windows. Zero-copy mmap playback, multi-zone articulations, continuous e-drum tracking, 16-bus multi-out bleed matrix, 6 skins, and rehearsal suite.">
+  <meta name="description" content="A sample-based acoustic drum plugin and standalone workstation built with JUCE and C++20 for Linux and Windows. Zero-copy mmap playback, multi-zone &amp; multi-note triggers, raw multi-mic 16-bus DAW mixer, 6 skins, GlorpKit Studio v3.0, and rehearsal suite.">
   <link rel="icon" type="image/svg+xml" href="logo.svg">
   <link rel="alternate icon" type="image/png" href="logo.png">
 
@@ -493,16 +493,16 @@
         </div>
 
         <p class="text-base sm:text-lg text-[var(--ink-soft)] leading-relaxed">
-          A sample-based acoustic drum plugin and standalone workstation built with JUCE and modern C++20 for Linux and Windows musicians (macOS port on the roadmap). Features zero-copy sample playback, multi-zone articulations, continuous e-drum calibration, 6 visual skins (including Minimal Studio Pad Grid modes), Red Hat typography, and an integrated rehearsal suite.
+          A sample-based acoustic drum plugin and standalone workstation built with JUCE and modern C++20 for Linux and Windows musicians (macOS port on the roadmap). Features zero-copy multi-mic sample playback, multi-zone &amp; multi-note MIDI triggers, a raw 16-bus per-mic DAW mixer, 6 visual skins (including Minimal Studio Pad Grid modes), GlorpKit Studio v3.0, and an integrated rehearsal suite.
         </p>
 
         <!-- Feature Badges -->
         <div class="flex flex-wrap gap-2 font-mono text-xs">
           <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">Linux &amp; Windows 10/11</span>
           <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">VST3 / LV2 / Standalone</span>
-          <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">16 Stereo DAW Buses</span>
-          <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">6 Built-In Skins &amp; Pad Grid</span>
-          <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">GlorpKit Studio Included</span>
+          <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">Raw Multi-Mic 16-Bus Out</span>
+          <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">Multi-Note per Zone</span>
+          <span class="comic-card px-3 py-1 rounded-md text-[var(--ink)]">6 Skins &amp; GlorpKit Studio v3.0</span>
         </div>
 
         <!-- Action CTAs -->
@@ -526,20 +526,24 @@
       <!-- Right: Main Showcase Image Frame -->
       <div class="lg:col-span-5 space-y-2">
         <div class="comic-frame rounded-2xl overflow-hidden bg-black relative group cursor-pointer" onclick="openLightbox(document.getElementById('heroImage').src, document.getElementById('heroPreviewCaption').textContent)">
-          <img id="heroImage" src="dark_kit_view.png" alt="GlorpDrums Interface Preview" class="w-full h-auto object-cover group-hover:scale-102 transition-transform">
+          <img id="heroImage" src="minimal_dark_home.png" alt="GlorpDrums Interface Preview" width="1200" height="820" fetchpriority="high" class="w-full h-auto object-cover group-hover:scale-102 transition-transform">
         </div>
 
         <!-- View Switcher Tabs -->
         <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[var(--ink-muted)] px-1">
-          <span id="heroPreviewCaption">Dark (Night) Kit View</span>
+          <span id="heroPreviewCaption">Minimal (Dark) Studio &amp; Logical Pad Grid</span>
           <div class="flex flex-wrap items-center gap-2 font-bold">
-            <button type="button" onclick="setHeroImage('minimal_dark_home.png', 'Minimal (Dark) Pad Grid')" class="underline hover:text-[var(--accent)] cursor-pointer">Minimal Dark</button>
+            <button type="button" onclick="applySkin('minimal-dark', true)" class="underline hover:text-[var(--accent)] cursor-pointer">Minimal Dark</button>
             <span>•</span>
-            <button type="button" onclick="setHeroImage('minimal_light_home.png', 'Minimal (Light) Pad Grid')" class="underline hover:text-[var(--accent)] cursor-pointer">Minimal Light</button>
+            <button type="button" onclick="applySkin('minimal-light', true)" class="underline hover:text-[var(--accent)] cursor-pointer">Minimal Light</button>
             <span>•</span>
-            <button type="button" onclick="setHeroImage('dark_kit_view.png', 'Dark (Night) Kit View')" class="underline hover:text-[var(--accent)] cursor-pointer">Dark</button>
+            <button type="button" onclick="applySkin('studio-clean', true)" class="underline hover:text-[var(--accent)] cursor-pointer">Studio Clean</button>
             <span>•</span>
-            <button type="button" onclick="setHeroImage('screenshot.png', 'Sketch (Light) Kit View')" class="underline hover:text-[var(--accent)] cursor-pointer">Sketch</button>
+            <button type="button" onclick="applySkin('high-contrast', true)" class="underline hover:text-[var(--accent)] cursor-pointer">High Contrast</button>
+            <span>•</span>
+            <button type="button" onclick="applySkin('dark', true)" class="underline hover:text-[var(--accent)] cursor-pointer">Dark</button>
+            <span>•</span>
+            <button type="button" onclick="applySkin('sketch', true)" class="underline hover:text-[var(--accent)] cursor-pointer">Sketch</button>
           </div>
         </div>
       </div>
@@ -688,7 +692,8 @@
             Tailored for electronic drum kit responsiveness with smooth continuous hi-hat pedal tracking across CC#4 (equal-power crossfading between Closed, Semi-Open, Open, and Splash), 15ms anti-click cymbal choke damping, and customizable velocity response curves.
           </p>
           <ul class="list-disc list-inside text-xs sm:text-sm text-[var(--ink-soft)] space-y-1 pl-1">
-            <li>Snare Head, Rimshot, RimClick, and Muffled articulations</li>
+            <li><strong>Multi-Note per Zone:</strong> Assign multiple MIDI notes or controller pads to the same articulation (e.g., two snare pads for effortless rolls)</li>
+            <li>Snare Center, Edge, Rimshot, SideStick, and Muffled articulations</li>
             <li>Dynamic foot chick &amp; rapid stomp-and-release splash gestures</li>
             <li>Linear, Logarithmic, Exponential, and S-Curve response presets</li>
           </ul>
@@ -696,37 +701,29 @@
       </div>
     </div>
 
-    <!-- Feature Row 2: Mixer, Multi-Out & Bleed Matrix (With Visual Image) -->
+    <!-- Feature Row 2: Raw Multi-Mic Mixer & 16-Bus DAW Routing -->
     <div class="comic-card rounded-2xl p-6 sm:p-8 space-y-6">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        <div class="lg:col-span-5 space-y-4">
+        <div class="lg:col-span-4 space-y-4">
           <div class="inline-block px-2.5 py-1 rounded glorp-badge font-mono text-xs font-bold">
             MIXING CONSOLE
           </div>
-          <h3 class="font-display text-3xl uppercase">16-Bus Multi-Out &amp; Bleed Matrix</h3>
+          <h3 class="font-display text-3xl uppercase">Raw Multi-Mic Mixer &amp; 16-Bus DAW Out</h3>
           <p class="text-sm text-[var(--ink-soft)] leading-relaxed">
-            Route individual kit pieces or microphone groups across 16 discrete stereo DAW stem pairs (<code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">Out 1/2</code> through <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">Out 31/32</code>) for multitrack mixing in Reaper, Ardour, or Bitwig.
+            Hear your acoustic recordings completely uncolored. GlorpDrums strips away synthetic bleed matrices and forced internal DSP so every studio microphone hits your DAW cleanly across up to 16 discrete stereo output pairs (<code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">Out 1/2</code> through <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">Out 31/32</code>).
           </p>
-          <ul class="list-disc list-inside text-xs sm:text-sm text-[var(--ink-soft)] space-y-1 pl-1">
-            <li><strong>Acoustic Bleed Matrix:</strong> Simulates natural room crosstalk between instruments with delay compensation.</li>
-            <li><strong>Per-Channel DSP FX:</strong> Inline 3-band parametric EQ, VCA drum compressor, tape/tube saturation, and dual-envelope transient shaper.</li>
-            <li><strong>Stereo Fold-Down:</strong> Automatically protects aux-routed voices on standard 2-channel stereo tracks.</li>
+          <ul class="list-disc list-inside text-xs sm:text-sm text-[var(--ink-soft)] space-y-1.5 pl-1">
+            <li><strong>True Studio Microphones:</strong> Dedicated faders for every real mic in the kit — Kick In/Out/Sub, Snare Top/Bottom, Hi-Hat, individual Toms, Cowbell, Overheads, and Room mics.</li>
+            <li><strong>Pure Balance &amp; Polarity:</strong> Clean per-mic Level, Pan, Mute, Solo, and Phase Invert (<code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">Ø</code>) with live peak/RMS LED meters.</li>
+            <li><strong>Per-Mic DAW Routing:</strong> Route any microphone strip to its own stereo DAW bus (with optional <em>Also Send to Master</em> and automatic stereo fold-down on 2-channel hosts) to mix with your favorite EQ, compression, and reverb plugins in Reaper, Ardour, or Bitwig.</li>
           </ul>
         </div>
 
-        <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('dark_mixer_view.png', 'Mixer View Console')">
-              <img src="dark_mixer_view.png" alt="Mixer View" class="w-full h-auto group-hover:scale-102 transition-transform">
-            </div>
-            <p class="text-xs font-mono text-[var(--ink-muted)]">Per-mic channel strips &amp; master limiter</p>
+        <div class="lg:col-span-8 space-y-2">
+          <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_mixer.png', 'Raw Multi-Mic Mixer Console — Premier Signia (13 Studio Mics &amp; 16-Bus Routing)')">
+            <img src="minimal_dark_mixer.png" alt="GlorpDrums Raw Multi-Mic Mixer Console showing 13 discrete studio microphone channels and 16-bus DAW output routing" width="1420" height="760" loading="lazy" class="w-full h-auto group-hover:scale-102 transition-transform">
           </div>
-          <div class="space-y-1.5">
-            <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('mixer_bleed_matrix_dark.png', 'Acoustic Bleed Matrix')">
-              <img src="mixer_bleed_matrix_dark.png" alt="Bleed Matrix" class="w-full h-auto group-hover:scale-102 transition-transform">
-            </div>
-            <p class="text-xs font-mono text-[var(--ink-muted)]">Acoustic crosstalk matrix with spill controls</p>
-          </div>
+          <p class="text-xs font-mono text-[var(--ink-muted)]">Premier Signia loaded in Mixer View: 13 discrete studio microphone strips (Kick In/Out/Sub, Snare Top/Bottom, HiHat, Toms, Cowbell, Stereo OH &amp; Room) routed to dedicated DAW buses</p>
         </div>
       </div>
     </div>
@@ -735,8 +732,8 @@
     <div class="comic-card rounded-2xl p-6 sm:p-8 space-y-6">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div class="lg:col-span-7 space-y-2">
-          <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('practice_view_screenshot.png', 'Practice Tab Deck')">
-            <img src="practice_view_screenshot.png" alt="Practice View" class="w-full h-auto group-hover:scale-102 transition-transform">
+          <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_practice.png', 'Practice Tab Deck — Setlists &amp; Recording Console')">
+            <img src="minimal_dark_practice.png" alt="GlorpDrums Practice View with setlist queue, metronome, and dual WAV/MIDI recording console" width="1200" height="820" loading="lazy" class="w-full h-auto group-hover:scale-102 transition-transform">
           </div>
           <p class="text-xs font-mono text-[var(--ink-muted)]">Full-width waveform deck with tempo detection &amp; 3-column setlist console</p>
         </div>
@@ -764,44 +761,57 @@
   </section>
 
   <!-- ========================================================================= -->
-  <!-- SECTION: GLORPKIT STUDIO (STANDALONE KIT CREATOR)                         -->
+  <!-- SECTION: GLORPKIT STUDIO v3.0 (STANDALONE KIT CREATOR)                    -->
   <!-- ========================================================================= -->
   <section id="studio" class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 py-12 border-t-[var(--card-border-w)] border-[var(--border)] space-y-8">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h2 class="font-display text-3xl sm:text-4xl uppercase tracking-wide">GlorpKit Studio</h2>
-        <p class="text-sm text-[var(--ink-soft)]">The companion standalone visual application for designing, editing, and packaging drum kits.</p>
+        <h2 class="font-display text-3xl sm:text-4xl uppercase tracking-wide">GlorpKit Studio v3.0</h2>
+        <p class="text-sm text-[var(--ink-soft)]">The redesigned companion standalone workstation for building massive, multi-microphone acoustic drum kits.</p>
       </div>
-      <span class="comic-card px-3 py-1 rounded-md text-xs font-mono">STANDALONE APP</span>
+      <span class="comic-card px-3 py-1 rounded-md text-xs font-mono">STANDALONE APP • v3.0</span>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-center">
-      <div class="space-y-4">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+      <div class="lg:col-span-5 space-y-4">
         <p class="text-sm sm:text-base text-[var(--ink-soft)] leading-relaxed">
-          GlorpKit Studio is a dedicated authoring tool bundled directly with GlorpDrums. It lets you create custom multi-articulation drum kits from raw audio samples or layered artwork:
+          GlorpKit Studio v3.0 breaks free from legacy DrumGizmo constraints with a clean 4-tab workflow (<code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">MICS</code>, <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">SAMPLES</code>, <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">STAGE</code>, <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">EXPORT</code>) built for massive studio sample packs:
         </p>
 
         <div class="space-y-3 font-mono text-xs sm:text-sm">
           <div class="p-3.5 comic-card rounded-xl">
-            <strong class="text-[var(--accent)] block text-sm font-display uppercase mb-1">OpenRaster (.ora) Artwork Import</strong>
-            Extract layered graphics directly from Krita or GIMP, auto-assign sprites to instruments, and preserve physical stage coordinates.
+            <strong class="text-[var(--accent)] block text-sm font-display uppercase mb-1">Smart Folder Import</strong>
+            Point at any raw sample pack folder to auto-detect pieces, zones, shared stereo mics (Overheads/Rooms), piece-local close mics (Kick In/Out/Sub, Snare Top/Bottom), velocities, and round-robins in one click.
           </div>
           <div class="p-3.5 comic-card rounded-xl">
-            <strong class="text-[var(--accent)] block text-sm font-display uppercase mb-1">Custom Velocity &amp; Round-Robin Matrix</strong>
-            Add up to 13 velocity layers and custom round-robin columns, with automated RMS/Peak hit power sorting.
+            <strong class="text-[var(--accent)] block text-sm font-display uppercase mb-1">32×16 Multi-Mic Matrix &amp; Live Audition</strong>
+            Inspect up to 32 velocity layers × 16 round-robins with color-coded mic coverage pills, multi-note-per-zone MIDI triggers, and an inline per-mic audition mini-mixer.
           </div>
           <div class="p-3.5 comic-card rounded-xl">
-            <strong class="text-[var(--accent)] block text-sm font-display uppercase mb-1">High-Level Microphone Routing &amp; Glow Picker</strong>
-            Batch-route whole instruments or zones to specific mic channels in one click, with channel deletion and an interactive 360° Hue color wheel.
+            <strong class="text-[var(--accent)] block text-sm font-display uppercase mb-1">2D Stage Canvas &amp; ZIP64 Export Audit</strong>
+            Import layered OpenRaster (<code class="font-code text-xs bg-[var(--code-bg)] px-1 py-0.5 rounded">.ora</code>) or custom PNG artwork, save <code class="font-code text-xs bg-[var(--code-bg)] px-1 py-0.5 rounded">.glorpproj</code> workspaces, and pack validated multi-gigabyte ZIP64 <code class="font-code text-xs bg-[var(--code-bg)] px-1 py-0.5 rounded">.glorpkit</code> v3.0 archives.
           </div>
         </div>
       </div>
 
-      <div class="space-y-4">
-        <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('live_phase7_mic_routing_ui.png', 'GlorpKit Studio Mic Routing & Glow Picker')">
-          <img src="live_phase7_mic_routing_ui.png" alt="GlorpKit Studio UI" class="w-full h-auto group-hover:scale-102 transition-transform">
+      <div class="lg:col-span-7 space-y-4">
+        <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('kit_editor_dark.png', 'GlorpKit Studio v3.0 — Yamaha Absolute Hybrid (13 Pieces, 16 Mics, 16×6 Vel×RR Matrix)')">
+          <img src="kit_editor_dark.png" alt="GlorpKit Studio v3.0 Samples Matrix showing Yamaha Absolute Hybrid multi-mic velocity and round-robin layers" width="1360" height="860" loading="lazy" class="w-full h-auto group-hover:scale-102 transition-transform">
         </div>
-        <p class="text-xs font-mono text-[var(--ink-muted)] text-center">GlorpKit Studio: Instrument mic routing, channel deletion, and custom cyan glow picker</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_v3_mics_dark.png', 'GlorpKit Studio v3.0 — Shared &amp; Piece-Local Mic Architecture')">
+              <img src="studio_v3_mics_dark.png" alt="GlorpKit Studio v3.0 Mics tab showing Shared Kit-Wide and Piece-Local Close Mics" width="1360" height="860" loading="lazy" class="w-full h-auto group-hover:scale-102 transition-transform">
+            </div>
+            <p class="text-[11px] font-mono text-[var(--ink-muted)] text-center">Shared Stereo &amp; Piece-Local Close Mics</p>
+          </div>
+          <div class="space-y-1">
+            <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_v3_smart_import_dark.png', 'GlorpKit Studio v3.0 — Smart Folder Import Preview')">
+              <img src="studio_v3_smart_import_dark.png" alt="GlorpKit Studio v3.0 Smart Folder Import auto-detecting pieces, zones, and mics" width="1360" height="860" loading="lazy" class="w-full h-auto group-hover:scale-102 transition-transform">
+            </div>
+            <p class="text-[11px] font-mono text-[var(--ink-muted)] text-center">1-Click Smart Folder Import</p>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -813,11 +823,11 @@
     <div class="flex flex-wrap items-end justify-between gap-4">
       <div class="space-y-2">
         <div class="inline-block px-2.5 py-1 rounded glorp-badge font-mono text-xs font-bold uppercase">
-          Sample Library
+          Updated Multi-Mic Libraries • v3.0
         </div>
         <h2 class="font-display text-3xl sm:text-4xl uppercase tracking-wide">Drum Kits (.glorpkit)</h2>
         <p class="text-sm text-[var(--ink-soft)] max-w-2xl">
-          High-fidelity multi-velocity, multi-channel acoustic drum libraries packaged into zero-copy, memory-mapped <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">.glorpkit</code> archives. Built using open Creative Commons samples from <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--accent)] font-bold">ReaperDrummer (Tchackpoum)</a>. Download and drop into <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">~/.glorpdrums/kits/</code>.
+          Rebuilt from the ground up as full multi-microphone <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">.glorpkit</code> v3.0 zero-copy ZIP64 archives. Every kit now exposes discrete studio microphones — Kick In/Out/Sub, Snare Top/Bottom, Close Toms, Hi-Hat, Stereo Overheads, and Room mics — straight into the Mixer and 16-bus DAW outputs. Download and drop into <code class="font-code text-xs bg-[var(--code-bg)] text-[var(--ink)] px-1 py-0.5 rounded">~/.glorpdrums/kits/</code>.
         </p>
       </div>
       <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="comic-btn-secondary px-4 py-2 rounded-xl font-mono text-xs uppercase flex items-center gap-1.5" title="Visit Tchackpoum / ReaperDrummer Project">
@@ -826,83 +836,123 @@
       </a>
     </div>
 
-    <!-- Kits Cards Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <!-- Kit 1: Ludwig Black Cortex Flagship Kit -->
-      <div class="comic-card rounded-2xl p-6 sm:p-8 space-y-6 flex flex-col justify-between border-2">
+    <!-- Kits Cards Grid (3 Flagship Multi-Mic Kits) -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- Kit 1: Premier Signia Multi-Mic -->
+      <div class="comic-card rounded-2xl p-6 space-y-5 flex flex-col justify-between border-2">
         <div class="space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="inline-block px-2.5 py-1 rounded glorp-badge font-mono text-xs font-bold uppercase">
-              Flagship Kit
+              Maple Studio Kit
             </span>
-            <span class="font-mono text-xs font-bold text-[var(--accent)]">~1.6 GB ZIP64</span>
+            <span class="font-mono text-xs font-bold text-[var(--accent)]">~1.67 GB ZIP64</span>
           </div>
 
           <div>
-            <h3 class="font-display text-2xl uppercase">Ludwig Black Cortex</h3>
-            <p class="text-xs font-mono text-[var(--ink-muted)]">12-Piece Acoustic Kit • Direct &amp; Overhead Bleed</p>
+            <h3 class="font-display text-2xl uppercase">Premier Signia</h3>
+            <p class="text-xs font-mono text-[var(--ink-muted)]">11-Piece British Maple • 13 Discrete Studio Mics</p>
           </div>
 
           <p class="text-sm text-[var(--ink-soft)] leading-relaxed">
-            The reference production kit featured in our live playthroughs. Deep vintage 1970s mahogany shells, Ludwig Supraphonic 400 snare, Paiste &amp; Meinl Byzance cymbals, recorded with calibrated overhead and room bleed matrices for authentic live room acoustics.
+            Thin undersized Premier Signia maple shells with beech rings, freshly split into discrete multi-microphone stems: <strong>Kick In/Out/Sub</strong>, <strong>Snare Top/Bottom</strong>, Hi-Hat, Toms, Cowbell, plus stereo <strong>Overheads</strong> and <strong>Room</strong> mics.
           </p>
 
           <div class="grid grid-cols-2 gap-2 text-xs font-mono text-[var(--ink-soft)] bg-[var(--code-bg)]/40 p-3 rounded-xl border border-[var(--border)]/30">
-            <div>• <strong>Pieces:</strong> 12 instruments</div>
-            <div>• <strong>Layers:</strong> Up to 13 velocities</div>
-            <div>• <strong>Robins:</strong> 4 round-robins</div>
-            <div>• <strong>Channels:</strong> 6 discrete mics</div>
+            <div>• <strong>Pieces:</strong> 11 pieces</div>
+            <div>• <strong>Zones:</strong> 34 articulations</div>
+            <div>• <strong>Mics:</strong> 13 studio mics</div>
+            <div>• <strong>Samples:</strong> 2,609 WAVs</div>
           </div>
 
           <p class="text-[11px] font-mono text-[var(--ink-muted)]">
-            Source: <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--accent)]">ReaperDrummer (Tchackpoum)</a> • Creative Commons (CC-BY-4.0)
+            Source: <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--accent)]">ReaperDrummer (Tchackpoum)</a> • CC-BY-4.0
           </p>
         </div>
 
         <div class="space-y-2 pt-2">
-          <a href="https://gofile.io/d/03d4ddbd-1647-4983-9ce5-10a3156ea4e7" target="_blank" rel="noopener noreferrer" class="comic-btn w-full py-3 rounded-xl font-mono text-sm uppercase flex items-center justify-center gap-2">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-            Download Ludwig Cortex (.glorpkit)
+          <a href="https://pixeldrain.com/u/yqX2weXk" target="_blank" rel="noopener noreferrer" class="comic-btn w-full py-3 rounded-xl font-mono text-xs sm:text-sm uppercase flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            Download Premier Signia
           </a>
           <p class="text-[11px] font-mono text-[var(--ink-muted)] text-center">Place in <span class="text-[var(--accent)] font-code">~/.glorpdrums/kits/</span></p>
         </div>
       </div>
 
-      <!-- Kit 2: Premier Signia Kit -->
-      <div class="comic-card rounded-2xl p-6 sm:p-8 space-y-6 flex flex-col justify-between border-2">
+      <!-- Kit 2: Ludwig Black Cortex Multi-Mic -->
+      <div class="comic-card rounded-2xl p-6 space-y-5 flex flex-col justify-between border-2">
         <div class="space-y-4">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <span class="inline-block px-2.5 py-1 rounded glorp-badge font-mono text-xs font-bold uppercase">
-              Maple Studio Kit
+              Vintage Rock Kit
             </span>
-            <span class="font-mono text-xs font-bold text-[var(--accent)]">~1.5 GB ZIP64</span>
+            <span class="font-mono text-xs font-bold text-[var(--accent)]">~1.73 GB ZIP64</span>
           </div>
 
           <div>
-            <h3 class="font-display text-2xl uppercase">Premier Signia</h3>
-            <p class="text-xs font-mono text-[var(--ink-muted)]">Classic British Maple Kit • Punch &amp; Resonance</p>
+            <h3 class="font-display text-2xl uppercase">Ludwig Black Cortex</h3>
+            <p class="text-xs font-mono text-[var(--ink-muted)]">12-Piece 1970s Shells • 14 Discrete Studio Mics</p>
           </div>
 
           <p class="text-sm text-[var(--ink-soft)] leading-relaxed">
-            Crafted from premium thin undersized maple shells with beech reinforcement rings. Delivers warm singing sustain, explosive tom tone, tight snare crack, and rich cymbal dynamics across multiple velocity layers and round-robin variations.
+            Deep 1970s Ludwig shells, Supraphonic snare, and 5 toms (12″/13″/14″/16″/18″) freshly extracted into discrete studio mics: <strong>Kick In/Out</strong>, <strong>Snare Top/Bottom</strong>, real recorded <strong>Snare Bleed</strong>, individual tom close mics, Hi-Hat, and stereo <strong>OH</strong>.
           </p>
 
           <div class="grid grid-cols-2 gap-2 text-xs font-mono text-[var(--ink-soft)] bg-[var(--code-bg)]/40 p-3 rounded-xl border border-[var(--border)]/30">
-            <div>• <strong>Shells:</strong> Premier Signia Maple</div>
-            <div>• <strong>Layers:</strong> Multi-velocity articulations</div>
-            <div>• <strong>Robins:</strong> Round-robin variations</div>
-            <div>• <strong>Bleed Matrix:</strong> Studio Overheads &amp; Room</div>
+            <div>• <strong>Pieces:</strong> 12 pieces</div>
+            <div>• <strong>Zones:</strong> 39 articulations</div>
+            <div>• <strong>Mics:</strong> 14 studio mics</div>
+            <div>• <strong>Samples:</strong> 2,023 WAVs</div>
           </div>
 
           <p class="text-[11px] font-mono text-[var(--ink-muted)]">
-            Source: <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--accent)]">ReaperDrummer (Tchackpoum)</a> • Creative Commons (CC-BY-4.0)
+            Source: <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--accent)]">ReaperDrummer (Tchackpoum)</a> • CC-BY-4.0
           </p>
         </div>
 
         <div class="space-y-2 pt-2">
-          <a href="https://gofile.io/d/6abb75b4-3941-451f-9209-7f1f2e9ddf6a" target="_blank" rel="noopener noreferrer" class="comic-btn w-full py-3 rounded-xl font-mono text-sm uppercase flex items-center justify-center gap-2">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-            Download Premier Signia (.glorpkit)
+          <a href="https://pixeldrain.com/u/wtRQQ4pB" target="_blank" rel="noopener noreferrer" class="comic-btn w-full py-3 rounded-xl font-mono text-xs sm:text-sm uppercase flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            Download Ludwig Cortex
+          </a>
+          <p class="text-[11px] font-mono text-[var(--ink-muted)] text-center">Place in <span class="text-[var(--accent)] font-code">~/.glorpdrums/kits/</span></p>
+        </div>
+      </div>
+
+      <!-- Kit 3: Yamaha Absolute Hybrid (NEW!) -->
+      <div class="comic-card rounded-2xl p-6 space-y-5 flex flex-col justify-between border-2">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <span class="inline-block px-2.5 py-1 rounded glorp-badge font-mono text-xs font-bold uppercase">
+              New • Ultra Multi-Mic
+            </span>
+            <span class="font-mono text-xs font-bold text-[var(--accent)]">~8.96 GB ZIP64</span>
+          </div>
+
+          <div>
+            <h3 class="font-display text-2xl uppercase">Yamaha Absolute Hybrid</h3>
+            <p class="text-xs font-mono text-[var(--ink-muted)]">13-Piece Studio Monster • 16 Discrete Studio Mics</p>
+          </div>
+
+          <p class="text-sm text-[var(--ink-soft)] leading-relaxed">
+            Our largest multi-microphone kit yet: Yamaha Absolute Hybrid maple/wenge shells, Black Beauty snare, Paiste cymbals, and 16 studio perspectives including <strong>Kick In/Out/Sub</strong>, <strong>Snare Top/Bot</strong>, <strong>OH Main/Alt</strong>, and <strong>5 Room mics</strong> (Stereo, Far, Back, Mono, Comp).
+          </p>
+
+          <div class="grid grid-cols-2 gap-2 text-xs font-mono text-[var(--ink-soft)] bg-[var(--code-bg)]/40 p-3 rounded-xl border border-[var(--border)]/30">
+            <div>• <strong>Pieces:</strong> 13 pieces</div>
+            <div>• <strong>Zones:</strong> 54 articulations</div>
+            <div>• <strong>Mics:</strong> 16 studio mics</div>
+            <div>• <strong>Samples:</strong> 17,522 WAVs</div>
+          </div>
+
+          <p class="text-[11px] font-mono text-[var(--ink-muted)]">
+            Format: GlorpKit v3.0 ZIP64 • Zero-copy mmap (44.1 kHz)
+          </p>
+        </div>
+
+        <div class="space-y-2 pt-2">
+          <a href="https://pixeldrain.com/u/pcTGnL6v" target="_blank" rel="noopener noreferrer" class="comic-btn w-full py-3 rounded-xl font-mono text-xs sm:text-sm uppercase flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            Download Yamaha Hybrid
           </a>
           <p class="text-[11px] font-mono text-[var(--ink-muted)] text-center">Place in <span class="text-[var(--accent)] font-code">~/.glorpdrums/kits/</span></p>
         </div>
@@ -913,7 +963,7 @@
     <div class="comic-card p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono text-[var(--ink-soft)] bg-[var(--code-bg)]/50 border border-[var(--border)]">
       <div class="flex items-center gap-2">
         <span class="text-base">ℹ️</span>
-        <span><strong>Sample Attribution:</strong> Both drum kits are packaged from the acoustic drum sample recordings by <strong>Tchackpoum / ReaperDrummer</strong>, distributed freely under Creative Commons (CC-BY-4.0).</span>
+        <span><strong>Sample Attribution:</strong> Premier Signia and Ludwig Black Cortex are repackaged with full discrete multi-microphone channel extraction from <strong>Tchackpoum / ReaperDrummer</strong> under Creative Commons (CC-BY-4.0).</span>
       </div>
       <a href="https://tchackpoum.com/Eng.html" target="_blank" rel="noopener noreferrer" class="underline hover:text-[var(--accent)] font-bold shrink-0">
         Visit Tchackpoum.com ↗
@@ -928,80 +978,90 @@
     <div class="flex items-center justify-between">
       <div>
         <h2 class="font-display text-3xl sm:text-4xl uppercase tracking-wide">Screenshot Gallery</h2>
-        <p class="text-sm text-[var(--ink-soft)]">Click any screenshot to view full-resolution image.</p>
+        <p class="text-sm text-[var(--ink-soft)]">All 6 themes, raw multi-mic Mixer Console, Practice Suite, and GlorpKit Studio v3.0 — click any image for full resolution.</p>
       </div>
-      <span class="text-xs font-mono text-[var(--ink-muted)]">6 Skins • Red Hat Sans • Scalable UI</span>
+      <span class="text-xs font-mono text-[var(--ink-muted)]">6 Skins • Multi-Mic Kits • Studio v3.0</span>
     </div>
 
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_home.png', 'Minimal (Dark) — Pad Grid')">
-        <img src="minimal_dark_home.png" alt="Minimal Dark pad grid home view" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_home.png', 'Minimal (Dark) Pad Grid — Ludwig Black Cortex')">
+        <img src="minimal_dark_home.png" alt="Minimal Dark pad grid home view with Ludwig Black Cortex" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
         <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Minimal (Dark) Pad Grid</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_light_home.png', 'Minimal (Light) — Pad Grid')">
-        <img src="minimal_light_home.png" alt="Minimal Light pad grid home view" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_light_home.png', 'Minimal (Light) Pad Grid — Premier Signia')">
+        <img src="minimal_light_home.png" alt="Minimal Light pad grid home view with Premier Signia" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
         <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Minimal (Light) Pad Grid</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_mixer.png', 'Minimal (Dark) — Mixer Console')">
-        <img src="minimal_dark_mixer.png" alt="Minimal Dark mixer console view" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Minimal (Dark) Mixer</span>
-      </div>
-
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_practice.png', 'Minimal (Dark) — Practice Suite')">
-        <img src="minimal_dark_practice.png" alt="Minimal Dark practice and setlist view" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Minimal (Dark) Practice</span>
-      </div>
-
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_clean_home.png', 'Studio Clean (Light) Theme')">
-        <img src="studio_clean_home.png" alt="Studio Clean light skin kit view" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_clean_home.png', 'Studio Clean (Light) — Premier Signia')">
+        <img src="studio_clean_home.png" alt="Studio Clean light skin kit view with Premier Signia" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
         <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Studio Clean (Light)</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('high_contrast_home.png', 'High Contrast Pro (Dark) Theme')">
-        <img src="high_contrast_home.png" alt="High Contrast Pro dark skin kit view" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('high_contrast_home.png', 'High Contrast Pro (Dark) — Ludwig Black Cortex')">
+        <img src="high_contrast_home.png" alt="High Contrast Pro dark skin kit view with Ludwig Black Cortex" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
         <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">High Contrast Pro</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('dark_kit_view.png', 'Dark Theme Kit View')">
-        <img src="dark_kit_view.png" alt="Dark Kit View" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Dark Theme Kit View</span>
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('dark_kit_view.png', 'Dark (Night) Theme — Ludwig Black Cortex')">
+        <img src="dark_kit_view.png" alt="Dark theme kit view with Ludwig Black Cortex" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Dark (Night) Kit View</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('screenshot.png', 'Sketch Theme Kit View')">
-        <img src="screenshot.png" alt="Sketch Kit View" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Sketch (Light) Theme</span>
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('screenshot.png', 'Sketch (Light) Theme — Premier Signia')">
+        <img src="screenshot.png" alt="Sketch light theme kit view with Premier Signia" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Sketch (Light) Kit View</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('live_phase7_ludwig_12piece_plugin.png', '12-Piece Ludwig Black Cortex Kit')">
-        <img src="live_phase7_ludwig_12piece_plugin.png" alt="12-Piece Ludwig Kit" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">12-Piece Ludwig Kit</span>
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_mixer.png', 'Raw Multi-Mic Mixer (Minimal Dark) — Premier Signia (13 Mics)')">
+        <img src="minimal_dark_mixer.png" alt="Minimal Dark raw multi-mic mixer showing 13 studio channels" width="1420" height="760" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Multi-Mic Mixer (13 Mics)</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('mixer_fx_screenshot.png', 'Channel DSP Rack')">
-        <img src="mixer_fx_screenshot.png" alt="DSP FX Rack" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Channel DSP FX Rack</span>
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('dark_mixer_view.png', 'Raw Multi-Mic Mixer (Dark) — Ludwig Black Cortex (14 Mics)')">
+        <img src="dark_mixer_view.png" alt="Dark theme raw multi-mic mixer showing 14 studio channels" width="1520" height="760" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Dark Mixer (14 Mics)</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('live_phase7_ludwig_samples_matrix.png', '13-Velocity Layer Matrix')">
-        <img src="live_phase7_ludwig_samples_matrix.png" alt="Sample Matrix" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">13-Velocity Matrix</span>
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('mixer_view_screenshot.png', 'Raw Multi-Mic Mixer (Sketch) — Premier Signia (13 Mics)')">
+        <img src="mixer_view_screenshot.png" alt="Sketch theme raw multi-mic mixer showing 13 studio channels" width="1420" height="760" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Sketch Mixer (13 Mics)</span>
       </div>
 
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('live_phase7_ora_import_dialog.png', 'OpenRaster (.ora) Layer Importer')">
-        <img src="live_phase7_ora_import_dialog.png" alt="OpenRaster Dialog" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">OpenRaster Importer</span>
-      </div>
-
-      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('practice_song_db_modal.png', 'Persistent Song Library Database')">
-        <img src="practice_song_db_modal.png" alt="Song Database" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Persistent Song DB</span>
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('minimal_dark_practice.png', 'Practice Suite &amp; Setlist Manager (Minimal Dark)')">
+        <img src="minimal_dark_practice.png" alt="Minimal Dark practice suite and setlist manager" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Practice &amp; Setlist Suite</span>
       </div>
 
       <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('edrum_wizard_screenshot.png', 'E-Drum MIDI Calibration Wizard')">
-        <img src="edrum_wizard_screenshot.png" alt="E-Drum Wizard" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
-        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">E-Drum MIDI Setup</span>
+        <img src="edrum_wizard_screenshot.png" alt="E-Drum MIDI setup and calibration wizard" width="1200" height="820" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">E-Drum MIDI Wizard</span>
+      </div>
+
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('kit_editor_dark.png', 'GlorpKit Studio v3.0 — Yamaha Absolute Hybrid (Dark)')">
+        <img src="kit_editor_dark.png" alt="GlorpKit Studio v3.0 dark mode samples matrix for Yamaha Absolute Hybrid" width="1360" height="860" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Studio v3.0 (Yamaha Dark)</span>
+      </div>
+
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('kit_editor_light.png', 'GlorpKit Studio v3.0 — Premier Signia (Light)')">
+        <img src="kit_editor_light.png" alt="GlorpKit Studio v3.0 light mode samples matrix for Premier Signia" width="1360" height="860" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Studio v3.0 (Signia Light)</span>
+      </div>
+
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_v3_mics_dark.png', 'GlorpKit Studio v3.0 — 16-Mic Architecture (Yamaha Hybrid)')">
+        <img src="studio_v3_mics_dark.png" alt="GlorpKit Studio v3.0 microphone architecture tab" width="1360" height="860" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Studio v3.0 Mic Setup</span>
+      </div>
+
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_v3_smart_import_dark.png', 'GlorpKit Studio v3.0 — Smart Folder Import')">
+        <img src="studio_v3_smart_import_dark.png" alt="GlorpKit Studio v3.0 Smart Folder Import modal" width="1360" height="860" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Studio v3.0 Smart Import</span>
+      </div>
+
+      <div class="comic-frame rounded-xl overflow-hidden bg-black cursor-pointer group" onclick="openLightbox('studio_v3_stage_dark.png', 'GlorpKit Studio v3.0 — 2D Stage Artwork Canvas')">
+        <img src="studio_v3_stage_dark.png" alt="GlorpKit Studio v3.0 2D stage canvas showing Premier Signia artwork" width="1360" height="860" loading="lazy" class="w-full h-36 object-cover group-hover:scale-105 transition-transform">
+        <span class="block p-2 bg-[var(--paper)] text-xs font-mono border-t-2 border-[var(--border)] truncate">Studio v3.0 Stage Canvas</span>
       </div>
     </div>
   </section>

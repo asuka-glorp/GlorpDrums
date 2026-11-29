@@ -333,7 +333,7 @@ if(GLORP_BUILD_TESTS)
     target_link_libraries(glorp_core_tests PRIVATE juce::juce_core juce::juce_recommended_warning_flags)
     add_test(NAME core COMMAND glorp_core_tests)
 
-    foreach(ui_test_target test_editor test_zones_knobs diagnose_crocell_knobs verify_fixes)
+    foreach(ui_test_target test_editor test_zones_knobs diagnose_crocell_knobs verify_fixes render_docs_screenshots)
         add_executable(${ui_test_target} EXCLUDE_FROM_ALL test/${ui_test_target}.cpp
             src/editor_app/GlorpKitProject.cpp
             src/editor_app/GlorpKitEditorWindow.cpp

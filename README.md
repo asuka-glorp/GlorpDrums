@@ -21,7 +21,7 @@
 
 > [!NOTE]
 > **Early Development & AI Assistance Disclaimer**  
-> GlorpDrums is in its early stages of development and was programmed with AI assistance. While core engines (zero-copy sample streaming, DSP rack, practice/recording suite, and multi-bus routing) are fully functional and actively tested, expect rapid evolution, refinements, and ongoing polish. Feedback, bug reports, and pull requests are welcome!
+> GlorpDrums is in its early stages of development and was programmed with AI assistance. While core engines (zero-copy sample streaming, raw multi-mic 16-bus DAW routing, practice/recording suite, and GlorpKit Studio v3.0) are fully functional and actively tested, expect rapid evolution, refinements, and ongoing polish. Feedback, bug reports, and pull requests are welcome!
 >
 > 🥁 **E-Drum Testers Needed!**  
 > I do not currently own a physical electronic drum kit, so hardware features (continuous CC#4 hi-hat pedal tracking, velocity response curves, and cymbal chokes) have been developed and tested using MIDI simulations and virtual controllers. If you own an e-drum kit (Roland, Alesis, Yamaha, Efnote, Millenium, etc.), I would love for you to test GlorpDrums with your physical kit and share your real-world feedback, trigger responsiveness, and mapping suggestions!
@@ -43,13 +43,19 @@ Prebuilt portable release bundles are automatically compiled, tested, and publis
 
 ---
 
-## 🥁 Download Flagship Drum Kits
+## 🥁 Download Flagship Multi-Microphone Drum Kits (`.glorpkit` v3.0)
 
-Download official and community-curated drum kits (including ReaperDrummer flagship converted kits such as **Premier Signia**, **Ludwig Black Cortex**, **CrocellKit**, and multi-velocity acoustic libraries):
+All flagship drum kits have been rebuilt as full **multi-microphone `.glorpkit` v3.0** zero-copy ZIP64 archives — giving you discrete studio faders and DAW output routing for Kick In/Out/Sub, Snare Top/Bottom, Hi-Hat, individual Toms, Stereo Overheads, and Room mics:
 
-👉 **[Download Drum Kits on Google Drive](https://drive.google.com/drive/folders/14eSb17o4aXm6neqrlVAfPcXrx5GzndgD?usp=drive_link)**
+| Kit | Download | Size (ZIP64) | Pieces / Zones | Discrete Studio Microphones | WAV Samples |
+| :--- | :--- | :---: | :---: | :--- | :---: |
+| **Premier Signia** *(British Maple)* | 👉 **[Download on Pixeldrain](https://pixeldrain.com/u/yqX2weXk)** | ~1.67 GB | 11 / 34 | **13 mics**: Kick In/Out/Sub, Snare Top/Bottom, HiHat, Tom1, Tom2, FloorTom, Cowbell, Stereo OH & Room | 2,609 *(48 kHz)* |
+| **Ludwig Black Cortex** *(1970s Shells)* | 👉 **[Download on Pixeldrain](https://pixeldrain.com/u/wtRQQ4pB)** | ~1.73 GB | 12 / 39 | **14 mics**: Kick In/Out, Snare Top/Bottom, Snare Bleed, HiHat, 5 Toms (12″–18″), Stereo OH & Room | 2,023 *(48 kHz)* |
+| **Yamaha Absolute Hybrid** *(NEW)* | 👉 **[Download on Pixeldrain](https://pixeldrain.com/u/pcTGnL6v)** | ~8.96 GB | 13 / 54 | **16 mics**: Kick In/Out/Sub, Snare Top/Bot, OH Main/Alt, 5 Room mics (Stereo/Far/Back/Mono/Comp), Close & Bleed | 17,522 *(44.1 kHz)* |
 
-Place downloaded `.glorpkit` files or extracted kit folders into `~/.glorpdrums/kits/` or `~/.config/GlorpDrums/kits/`, or scan your custom download directory via **FILE $\to$ Scan Custom Folder...**
+*Premier Signia and Ludwig Black Cortex are repackaged with lossless multi-channel microphone extraction from [ReaperDrummer (Tchackpoum)](https://tchackpoum.com/Eng.html) under Creative Commons (CC-BY-4.0).*
+
+Place downloaded `.glorpkit` files into `~/.glorpdrums/kits/` (Linux) or `%APPDATA%\GlorpDrums\kits\` (Windows), or scan any custom folder via **FILE → Scan Custom Folder...**
 
 ---
 
@@ -91,23 +97,24 @@ Switch anytime under **`SETTINGS → Skin / Theme`** (or toggle Minimal Light/Da
 * **Zero-Copy Memory Mapping (`mmap`)**: Samples are streamed directly from the archive into memory buffers without disk extraction, ensuring near-instant kit loading and minimal memory footprint.
 * **Legacy DrumGizmo Compatibility**: Seamlessly loads legacy DrumGizmo `drumkit.xml` and `midimap.xml` folder setups as a built-in fallback.
 
-### 🎯 Multi-Zone Acoustic Engine
+### 🎯 Multi-Zone & Multi-Note Acoustic Engine
 * **Articulated Pieces**:
-  * **Snare**: Head, Rimshot, RimClick (cross-stick), and Rest/Muffled.
-  * **Hi-Hat**: Closed, Semi-Open, Open, and Pedal Chick with automatic mutual choking.
+  * **Snare**: Center/Head, Edge, Rimshot, SideStick (cross-stick), and Muffled.
+  * **Hi-Hat**: Closed, Semi-Open, Open, Pedal Chick, and Foot Splash with automatic mutual choking.
   * **Cymbals**: Edge, Bow, Bell, and Choke articulations for crashes and rides.
   * **Toms**: Independent Head and Rim zones across rack and floor toms.
+* **Multi-Note per Zone**: Assign multiple MIDI notes or controller pads to the same instrument zone (for example, assigning two pads to Snare Center for effortless rolls) via inline note chips, `LEARN`, and `+ ADD`.
 * **Round-Robin & Velocity Layers**: Multi-layer velocity switching and randomized round-robin variations prevent the "machine gun" effect.
 
 ### 📈 DrumGizmo-Style Velocity Curves & Preview
 * **Dynamic Response Presets**: Choose between **Linear** (1:1 natural response), **Logarithmic** (boosts lighter ghost notes), **Exponential** (tightens hard hits), and **S-Curve** (exaggerates mid-range dynamics).
 * **Live Visual Response Graph**: Inset display with coordinate axes (`in` on horizontal, `out` on vertical), reference grid lines, glowing response curve, and anchor points. Click directly on the preview to cycle or select curve presets.
 
-### 🎛️ Sound Shaping & Multi-Bus DAW Routing
-* **Per-Instrument Shaping**: Independent controls for **Volume**, **Pan**, **Pitch** transposition ($-12$ to $+12$ semitones with anti-aliased interpolation), and **Dynamics** response.
-* **16 Discrete Stereo DAW Stems**: Up to 16 stereo output buses (32 channels total: `Out 1/2 (Main)` through `Out 31/32`) enabled by default across VST3 and LV2. Route individual instruments (Kick, Snare, Hi-Hat, Toms, Overheads, Room, etc.) to dedicated stems for professional multitrack mixing in Reaper, Ardour, Bitwig, or Carla.
-* **Zero-Bleed Aux Stem Isolation**: Routed instruments automatically bypass the stereo master bus (`Out 1/2`), ensuring pristine stem separation without master mix bleed.
-* **Stereo Fold-Down Safeguard**: When hosted on standard 2-channel stereo tracks, aux-routed voices automatically fold down cleanly to the main stereo output, preventing silent or dropped audio.
+### 🎛️ Sound Shaping & 16-Bus Per-Mic DAW Routing
+* **Per-Instrument Shaping**: Independent controls for **Volume**, **Pan**, **Pitch** transposition ($-12$ to $+12$ semitones with varispeed cubic Hermite interpolation), and **Dynamics** response.
+* **Raw Unprocessed Playback**: GlorpDrums plays back your acoustic multi-microphone samples completely raw and uncolored — no artificial bleed matrix or forced DSP coloration getting in the way of your recordings.
+* **16 Discrete Stereo DAW Stems (From the Mixer Tab)**: Up to 16 stereo output buses (32 channels total: `Out 1/2 (Main)` through `Out 31/32`) enabled by default across VST3 and LV2. Route any individual studio microphone strip (`Kick In`, `Kick Out`, `Sub Kick`, `Snare Top`, `Snare Bottom`, `HiHat`, `Toms`, `OH`, `Room`, etc.) directly to its own DAW bus to mix with your favorite EQ, compression, and reverb plugins in Reaper, Ardour, or Bitwig.
+* **Optional Master Monitoring & Stereo Fold-Down Safeguard**: Aux-routed microphones cleanly bypass Master `Out 1/2` by default (with a per-mic **Also Send to Master** toggle when needed). When hosted on a standard 2-channel stereo track, aux-routed microphones automatically fold down to stereo `Out 1/2` so no drum ever goes silent.
 * **Isolated Metronome Routing**: Metronome click pulses are strictly constrained to monitor channels 1 & 2, ensuring DAW stem recordings remain completely free of click bleed.
 
 ### ⚡ 6-Lane Drum Rhythm Ribbon
@@ -116,33 +123,24 @@ Switch anytime under **`SETTINGS → Skin / Theme`** (or toggle Minimal Light/Da
 
 ---
 
-### 🎛️ Dual-View UI & Full Per-Mic Mixer Tab
-Toggle effortlessly between **[KIT VIEW]** and **[MIXER VIEW]** directly from the top header:
+### 🎛️ Raw Multi-Mic Mixer Console
+Toggle effortlessly between **HOME** (`KIT VIEW`) and **MIXER** (`MIXER VIEW`) directly from the top header:
+
+![GlorpDrums Minimal Dark Multi-Mic Mixer Console](docs/minimal_dark_mixer.png)
+
+<details>
+<summary><b>View Dark (14-Mic Ludwig) &amp; Sketch (13-Mic Signia) Mixer Consoles</b></summary>
 
 ![GlorpDrums Dark Mixer Console](docs/dark_mixer_view.png)
 
-<details>
-<summary><b>View Light (Sketch) Mixer Console</b></summary>
-
-![GlorpDrums Light Mixer Console](docs/mixer_view_screenshot.png)
+![GlorpDrums Light Sketch Mixer Console](docs/mixer_view_screenshot.png)
 
 </details>
 
-* **Per-Mic Channel Strips**: Complete individual strips for every mic channel (Close Kick, Snare Top, Snare Bottom, Hi-Hat, Toms, Overheads L/R, Room, Ambience, Bleed).
-* **Channel Controls**: Smooth volume faders ($- \infty$ to $+6\text{ dB}$ with double-click reset to $0\text{ dB}$), stereo pan bar with center detent, Solo (`S`), Mute (`M`), and Phase Inversion (`Ø`).
-* **Real-Time LED Ballistics**: Multi-segment peak and RMS LED level meters for every channel and master bus with 30 Hz refresh rate and instant overload clipping indication.
-* **Master Bus Strip**: Dedicated master section pinned on the right with master fader, balance pan, brickwall soft-knee limiter, and algorithmic stereo reverb send/return.
-* **Mixer Preset Architecture (`.glorpmix`)**: Quick-load factory production presets (**Default Clean**, **Massive Rock**, **Vintage Warmth**, **Punchy Studio**, **Dry & Tight**) or save and recall custom `.glorpmix` presets directly to your session.
-
-### 🎚️ Built-In Channel Strip DSP Rack
-Click the **FX** drawer on any channel strip to open an inline analog-inspired processing rack:
-
-![Channel DSP FX Rack](docs/mixer_fx_screenshot.png)
-
-* **3-Band Parametric EQ**: Low shelf at $80\text{ Hz}$ ($\pm 12\text{ dB}$), sweepable peaking mid filter ($200\text{ Hz} - 6\text{ kHz}$, $Q=1.2$), and high shelf at $10\text{ kHz}$ ($\pm 12\text{ dB}$).
-* **VCA Drum Compressor**: Studio compressor with adjustable Threshold ($-30\text{ dB} - 0\text{ dB}$), Ratio ($1:1 - 8:1$), Attack ($1 - 50\text{ ms}$), Release ($20 - 300\text{ ms}$), and Makeup Gain ($0 - +12\text{ dB}$).
-* **Tape & Tube Saturation**: Non-linear hyperbolic tangent ($\tanh$) waveshaping for warm harmonic drive and analog thickness.
-* **Transient Shaper**: Dual peak/RMS envelope follower with independent Attack and Sustain boost/cut for punchy transient snap and room decay extension.
+* **True Studio Microphone Strips**: Dedicated faders for every discrete microphone in the loaded `.glorpkit` archive — e.g., `Kick In`, `Kick Out`, `Sub Kick`, `Snare Top`, `Snare Bottom`, `Snare Bleed`, `HiHat Close`, individual `Tom Close` mics, `Cowbell Close`, `Overheads`, and `Room` mics.
+* **Pure Balance & Polarity Controls**: Smooth volume faders ($-\infty$ to $+6\text{ dB}$ with double-click reset to $0\text{ dB}$), stereo pan bar with center detent, Solo (`S`), Mute (`M`), Phase Inversion (`Ø`), and a 1-click **RESET MIX** button.
+* **Per-Mic 16-Bus Output Selector**: Click the bus badge at the bottom of any channel strip to route that microphone to `M 1/2` or any stereo aux pair (`3/4` through `31/32`), with full DAW project state persistence.
+* **Real-Time LED Ballistics**: Multi-segment peak and RMS LED meters with peak-hold indicators for every microphone strip and the pinned right-hand **MASTER BUS**.
 
 ### ⚡ E-Drum Input Engine (Continuous CC#4 & Chokes)
 * **Continuous CC#4 Hi-Hat Tracking**: Smooth real-time crossfading between Closed ($0.0 - 0.20$), Semi-Open ($0.20 - 0.45$), Open Mid ($0.45 - 0.75$), and Full Open ($0.75 - 1.0$) zones based on continuous pedal movement.
@@ -152,16 +150,16 @@ Click the **FX** drawer on any channel strip to open an inline analog-inspired p
 * **15ms Anti-Click Cymbal Chokes**: Choke damping via Polyphonic Key Pressure (`0xA0`) and Channel Pressure (`0xD0`) with a smooth $C^1$ half-cosine fade window to eliminate digital clicks.
 
 ### 🎙️ Practice Suite — Set Lists, Persistent Song Database & Dual Recording
-Access the integrated practice, setlist, and recording suite directly via the **[PRACTICE]** header button:
+Access the integrated practice, setlist, and recording suite directly via the **PRACTICE** header button:
 
-![GlorpDrums Practice & Recording View](docs/practice_view_screenshot.png)
+![GlorpDrums Minimal Dark Practice & Recording View](docs/minimal_dark_practice.png)
 
 <details>
-<summary><b>View Dark Theme Practice View & Persistent Song Database Modal</b></summary>
+<summary><b>View Dark &amp; Sketch Practice Views</b></summary>
 
 ![GlorpDrums Dark Practice View](docs/practice_view_snapshot_dark.png)
 
-![GlorpDrums Persistent Song Database Modal](docs/practice_song_db_modal.png)
+![GlorpDrums Sketch Practice View](docs/practice_view_screenshot.png)
 
 </details>
 
@@ -224,56 +222,34 @@ Access the integrated practice, setlist, and recording suite directly via the **
 
 ---
 
-### 🎚️ Phase 4 — Multi-Mic Leakage & Bleed Matrix
-GlorpDrums provides studio-grade acoustic bleed control to bridge the gap between sterile isolated multi-samples and natural live acoustic drum kits. Open the matrix at any time using the **[BLEED MATRIX]** button in the mixer header or via the per-channel **BLD** strip buttons:
+### 🥁 Standalone GlorpKit Studio v3.0 (`GlorpKitEditor`) & `.glorpkit` v3.0 Format
+GlorpDrums includes **GlorpKit Studio v3.0** (`GlorpKitEditor`), a redesigned standalone visual workstation built to turn massive multi-microphone acoustic sample packs into clean, zero-copy `.glorpkit` v3.0 packages without legacy DrumGizmo limitations:
 
-* **Logical Drum Piece Grid ($9 \times N$)**:
-  * Rows organized cleanly by logical kit pieces (**Kick**, **Snare**, **Tom 1**, **Tom 2**, **Floor Tom**, **Hi-Hat**, **Ride**, **Crash 1**, **Crash 2**) mapped against all loaded kit mic channels.
-  * **Tactile Cell Editing**: Click and drag up/down on any cell to adjust bleed gain (default $0\text{ dB}$, adjustable $- \infty$ to $+6\text{ dB}$), right-click or Shift-click to instantly mute an individual leakage path, and double-click to reset.
-* **Physical Acoustic Crosstalk Engine**:
-  * **Inter-Mic Acoustic Delay**: Emulates physical acoustic sound wave travel times across the drum kit ($1.5 - 5\text{ ms}$ delay ring buffer).
-  * **Off-Axis Cardioid Filtering**: Simulates acoustic shadow and frequency-dependent polar patterns with 1-pole low-pass filtering on off-axis bleed signals.
-  * **Sympathetic Snare Wire Rattle**: Physical acoustic synthesis model simulating sympathetic bottom snare wire vibration and buzz when the Kick drum or Low Toms are struck, featuring an active 3.2 kHz resonant bandpass filter and exponential envelope decay.
-* **Engine Modes & Production Presets**:
-  * **Hybrid Acoustic**: Scales recorded multi-mic sample bleeds while augmenting dry mics with synthetic physical crosstalk and sympathetic resonance.
-  * **Recorded Only**: Exclusively scales multi-mic spill captured in sample archives.
-  * **Mute Bleed**: Complete isolation for razor-sharp modern metal and pop productions.
-  * **One-Click Presets**: **Natural** (default studio spill), **Clean** (bleed muted), **Live** (+3 dB extra room and shell spill with prominent snare buzz), and **OH Only** (mutes close mic spill while retaining overhead and room ambiance).
-* **Zero Real-Time Overhead**: Inactive or muted bleed paths are dynamically bypassed before sample accumulation, preventing unnecessary CPU load.
-
----
-
-### 🥁 Standalone GlorpKit Studio (`GlorpKitEditor`) & `.glorpkit` v2.0 Format
-GlorpDrums includes **GlorpKit Studio** (`GlorpKitEditor`), a dedicated standalone visual creator and editor for `.glorpkit` v2.0 packages bundled directly within the repository:
-
-![GlorpKit Studio Light Sketch Mode](docs/kit_editor_light.png)
+![GlorpKit Studio v3.0 Dark Mode — Yamaha Absolute Hybrid](docs/kit_editor_dark.png)
 
 <details>
-<summary><b>View GlorpKit Studio Dark Mode & Guided Tutorial Overlay</b></summary>
+<summary><b>View GlorpKit Studio v3.0 Workspaces (Mics, Smart Folder Import, Light Mode, Stage Canvas &amp; Export Audit)</b></summary>
 
-![GlorpKit Studio Dark Mode with Custom Slime Green Glow](docs/kit_editor_dark.png)
+![GlorpKit Studio v3.0 Microphone Architecture](docs/studio_v3_mics_dark.png)
 
-![GlorpKit Studio Guided Tutorial Tour](docs/kit_editor_tutorial.png)
+![GlorpKit Studio v3.0 Smart Folder Import](docs/studio_v3_smart_import_dark.png)
+
+![GlorpKit Studio v3.0 Light Mode — Premier Signia](docs/kit_editor_light.png)
+
+![GlorpKit Studio v3.0 2D Stage Canvas](docs/studio_v3_stage_dark.png)
+
+![GlorpKit Studio v3.0 Pre-Flight Health Audit &amp; Export](docs/studio_v3_export_dark.png)
 
 </details>
 
-* **5-Panel Studio Workflow**:
-  * **Top Header**: Kit Title, Author, Sample Rate selector, Dark/Sketch Theme toggle, kit-wide **Hit Glow Color** palette picker, and **? Tour** guided tutorial button.
-  * **Left Z-Layer Stack & Mic Buses**: Reorder visual piece depth on stage with tactile `^` / `v` buttons, Front / Back shortcuts, or drag-and-drop, plus an active microphone bus manager (`+ Add Mic`, level calibration, and channel count).
-  * **Center-Top 2D Stage Canvas**: True WYSIWYG drum kit stage. Click and drag pieces to arrange their position on stage, drag the bottom-right corner handle to resize, and strike any drum piece with the mouse or MIDI keyboard to audition sounds with instant physics squash and glowing radiant halo flashes.
-  * **Center-Bottom Articulation Zones & Velocity Matrix**: Switch between articulation zones (Head, Rimshot, RimClick, Bow, Bell, Edge, Choke, Pedal Chick) and visualize multi-velocity layers (`power: 0.0 - 1.0`) across round-robin columns (`RR1`, `RR2`, `RR3`, `RR4`). Features **RMS Auto-Power** analysis to calculate velocity layer boundaries automatically from audio sample waveforms.
-  * **Right Piece & Zone Inspector**: Load custom PNG artwork per piece (with live PNG dimensions and alpha channel transparency check), configure General MIDI note triggers, set zone choke groups (e.g., Hi-Hat choking itself, cymbal chokes), and inspect multi-mic WAV sample assignments.
-* **`.glorpkit` v2.0 Specification**:
-  * **Embedded PNG Assets (`assets/<piece>.png`)**: Embed custom hand-drawn sprites or realistic photos directly within the `.glorpkit` package alongside audio samples.
-  * **Custom 2D Stage Layout & Z-Ordering**: Saves normalized stage coordinates (`norm-x`, `norm-y`, `norm-w`) and depth order (`z-order`) into `kit.xml` and `instruments/<piece>/instrument.xml`. When opened in the main GlorpDrums plugin or standalone app, `DrumKitView` renders the custom sprites at their exact stage positions with automatic dark-mode ink contours and hit glows!
-  * **Kit-Wide Hit Glow Customization (`hit-glow-color`)**: Customize the radiant strike flash color across the entire kit (e.g. Classic Orange `#FF8200`, Toxic Slime Green `#2ECC71`, Cyberpunk Cyan `#00E5FF`, Electric Purple `#9B51E0`, Hot Pink `#FF2A6D`, Sunlight Yellow `#F1C40F`, Ghost White `#FFFFFF`), saved into `kit.xml` and rendered in both the editor and GlorpDrums.
-  * **Zero-Copy C++ PKZIP Engine (`GlorpKitWriter`)**: Exports uncompressed (`ZIP_STORED`, method 0, IEEE 802.3 CRC-32, ZIP64) packages with zero external dependencies, allowing `SampleCache` to memory-map audio with zero disk decompression.
-* **Lossless Round-Trip Kit Editing & DrumGizmo Import**:
-  * Open any existing `.glorpkit` archive to modify layers, zones, PNG graphics, or stage positions and save it back out losslessly.
-  * Import legacy DrumGizmo `drumkit.xml` folders to package thousands of loose WAV files into a single optimized `.glorpkit` v2.0 file.
-* **First-Time Guided Interactive Tutorial**:
-  * Automatically welcomes first-time creators with a 5-step interactive spotlight overlay explaining the Z-layer stack, 2D stage canvas, velocity layer matrix, piece inspector, and zero-copy export.
-  * Re-open the tutorial at any time by clicking the **? Tour** button in the top header. Preferences are saved persistently to `~/.config/GlorpDrums/kit_editor_settings.xml`.
+* **Focused 4-Tab Studio Workflow (`MICS`, `SAMPLES`, `STAGE`, `EXPORT`)**:
+  * **1-Click Smart Folder Import**: Point at any organized multi-microphone sample directory (supporting `Instrument/Zone/Mic`, `Instrument/Mic`, `Mic/Instrument/Zone`, or filename token detection) to auto-detect pieces, zones, **Shared Stereo Mics** (Overheads, Rooms), **Piece-Local Close Mics** (`Kick In/Out/Sub`, `Snare Top/Bottom`, `HiHat`, `Toms`), velocity layers, and all round-robins (`rr1..rr16`) with an interactive preview before importing.
+  * **MICS Tab — Shared & Piece-Local Microphone Architecture**: Clearly distinguish kit-wide shared stereo buses (Overheads, Rooms) from piece-local close microphones, toggle Mono/Stereo, calibrate default Level/Pan/Phase Invert (`Ø`), and inspect sample counts per mic.
+  * **SAMPLES Tab — 32×16 Multi-Mic Velocity × Round-Robin Matrix**: Up to 32 velocity layers × 16 round-robins per articulation zone with live per-cell mic coverage badges (`8/8`, `4/4`), **RMS Auto-Power** sorting, **Multi-Note per Zone** MIDI triggers (`LEARN` + `+ ADD NOTE`), choke target assignment, and a docked **Live Audition Mini-Mixer** (`Solo`, `Mute`, `Phase`, `Level`) to hear mic blends while building.
+  * **STAGE Tab — WYSIWYG 2D Visual Canvas**: Drag and resize kit pieces on stage, adjust Z-layer depth (`^` / `v`), import layered OpenRaster (`.ora`) artwork directly from Krita/GIMP or load custom per-piece PNGs, and customize the kit-wide **Hit Glow Color**.
+  * **EXPORT Tab — Pre-Flight Health Audit & ZIP64 Packaging**: Validates every referenced audio sample, mic assignment, and MIDI note before packing, with instant `.glorpproj` workspace save/reopen and zero-copy uncompressed ZIP64 `.glorpkit` v3.0 export (`GlorpKitWriter`).
+* **Lossless Round-Trip Editing & Legacy Import**:
+  * Re-open any existing `.glorpkit` v2.0/v3.0 archive or legacy DrumGizmo `drumkit.xml` folder to reorganize mics, layers, notes, or artwork and export cleanly.
 
 ---
 
@@ -321,6 +297,11 @@ GlorpDrums is actively developed following an ambitious multi-phase roadmap:
   * Linux: **VST3 + LV2 + Standalone** (GlorpDrums + GlorpKitEditor) with ALSA/JACK backend (unchanged).
   * CLAP support deferred — JUCE 8.x experimental implementation not yet stable.
   * NSIS installer for Windows distribution (VST3 system path registration, Start Menu shortcuts).
+* [x] **Phase 8.8 — GlorpKit Studio v3.0, Raw Multi-Mic Mixer & Multi-Note Triggers**:
+  * **GlorpKit Studio v3.0**: Complete 4-tab redesign (`MICS`, `SAMPLES`, `STAGE`, `EXPORT`), Smart Folder Import with Shared Stereo vs Piece-Local Close Mic scoping, 32×16 Vel×RR multi-mic matrix, live audition mini-mixer, `.glorpproj` workspace files, and ZIP64 `.glorpkit` v3.0 packaging.
+  * **Streamlined Raw Multi-Mic Mixer**: Removed synthetic bleed matrix and forced internal DSP rack in favor of pure unprocessed per-mic playback (Level, Pan, Mute, Solo, Phase Invert) and exclusive per-mic 16-bus DAW routing directly from the Mixer tab.
+  * **Multi-Note per Zone**: Assign multiple MIDI notes/pads to any instrument articulation zone with inline removable chips and `+ ADD` / `LEARN`.
+  * **Flagship Multi-Mic Kits**: Rebuilt **Premier Signia** (13 mics), **Ludwig Black Cortex** (14 mics), and added **Yamaha Absolute Hybrid** (16 mics, 17,522 WAVs).
 * [ ] **Phase 8 — macOS Port** (future):
   * Port standalone applications and plugin formats (VST3, CLAP, **AU / Audio Unit**) to **macOS** with CoreAudio and CoreMIDI support.
   * Universal binary support for macOS (native Apple Silicon ARM64 and Intel x86_64).
