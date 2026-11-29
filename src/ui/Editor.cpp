@@ -189,27 +189,6 @@ void Editor::KitSelectorButton::paintButton(juce::Graphics &g, bool isHover, boo
     g.drawText(currentName.toUpperCase(), textArea, juce::Justification::centred, true);
 }
 
-void Editor::OutputBusButton::paintButton(juce::Graphics &g, bool isHover, bool /*isDown*/)
-{
-    auto b = getLocalBounds().toFloat().reduced(1.0f);
-
-    g.setColour(theme.minimalStyle ? theme.trough : theme.panel);
-    g.fillRoundedRectangle(b, theme.minimalStyle ? 4.0f : 3.0f);
-
-    const auto borderCol =
-        isHover ? theme.accent
-                : (theme.minimalStyle ? theme.panelEdge
-                                      : (theme.isDark ? theme.panelEdge.withAlpha(0.6f) : juce::Colour(0x66111215)));
-    drawSketchRect(g, b, borderCol, 1.0f, 4);
-
-    const juce::String text = "OUT: " + juce::String(currentBus * 2 + 1) + "-" + juce::String(currentBus * 2 + 2)
-                              + (currentBus == 0 ? " (MAIN)  ▼" : "  ▼");
-
-    g.setFont(theme.minimalStyle ? uiFont(10.5f).boldened() : displayFont(12.5f));
-    g.setColour(isHover ? theme.accent : (theme.minimalStyle ? theme.inkSoft : theme.ink));
-    g.drawFittedText(text, b.reduced(3.0f, 0.0f).toNearestInt(), juce::Justification::centred, 1, 0.72f);
-}
-
 Editor::ZoneButton::ZoneButton(const juce::String &name, bool active) : juce::Button(name), isActive(active)
 {
     setMouseCursor(juce::MouseCursor::PointingHandCursor);
@@ -903,7 +882,6 @@ void Editor::applyTheme(const Theme &newTheme)
 
     kitSelectorButton.setTheme(theme);
     instSelectorButton.setTheme(theme);
-    outBusButton.setTheme(theme);
     instLearnButton.setTheme(theme);
     instAddNoteButton.setTheme(theme);
     instCurveButton.setTheme(theme);
@@ -1043,7 +1021,6 @@ void Editor::setViewMode(EditorView mode)
         minimalGrid->setVisible(isKit && isMinimal);
     kitSelectorButton.setVisible(isKit);
     instSelectorButton.setVisible(isKit);
-    outBusButton.setVisible(isKit);
     for (auto &z : zoneButtons)
         z->setVisible(isKit);
 
@@ -1686,51 +1663,6 @@ void Editor::buildControls()
         menu.showMenuAsync(opts);
     };
 
-    // Left Panel: Output Bus Selector Button
-    addAndMakeVisible(outBusButton);
-    outBusButton.onClick = [this]
-    {
-        if (logicalInstruments.empty() || selectedLogicalIndex < 0
-            || selectedLogicalIndex >= static_cast<int>(logicalInstruments.size()))
-            return;
-
-        auto &inst = logicalInstruments[selectedLogicalIndex];
-        juce::PopupMenu menu;
-
-        for (int b = 0; b < 16; ++b)
-        {
-            const juce::String busLabel = "Out " + juce::String(b * 2 + 1) + "/" + juce::String(b * 2 + 2)
-                                          + (b == 0 ? " (Main / Stereo Mix)" : "");
-            menu.addItem(
-                busLabel,
-                true,
-                b == inst.outputBus,
-                [this, b]
-                {
-                    if (selectedLogicalIndex >= 0 && selectedLogicalIndex < static_cast<int>(logicalInstruments.size()))
-                    {
-                        auto &currentInst = logicalInstruments[selectedLogicalIndex];
-                        currentInst.outputBus = b;
-                        outBusButton.setBusIndex(b);
-
-                        for (const auto &z : currentInst.zones)
-                        {
-                            processor.getSampler().setInstrumentBus(z.samplerIndex, b);
-                            if (auto *p = processor.findParameter("inst" + juce::String(z.samplerIndex) + ".bus"))
-                                p->setValueNotifyingHost(static_cast<float>(b) / 15.0f);
-                        }
-                        statusText = currentInst.name + " routed to Out " + juce::String(b * 2 + 1) + "/"
-                                     + juce::String(b * 2 + 2);
-                        repaint();
-                    }
-                });
-        }
-
-        juce::PopupMenu::Options opts;
-        opts = opts.withTargetComponent(&outBusButton).withParentComponent(this);
-        menu.showMenuAsync(opts);
-    };
-
     // Left Panel: 4 Knobs (2x2 Grid)
     instVolumeKnob = std::make_unique<Knob>("VOLUME");
     instVolumeKnob->setDoubleClickReturnValue(true, 0.5);
@@ -1867,7 +1799,6 @@ void Editor::buildLogicalInstruments()
                 li.piece = DrumKitView::pieceForName(p.id);
             if (li.piece == KitPiece::count)
                 li.piece = DrumKitView::pieceForName(p.graphic);
-            li.outputBus = p.outputBus;
             for (const auto &z : p.zones)
                 li.zones.push_back({z.samplerIndex, juce::String(z.name)});
             logicalInstruments.push_back(std::move(li));
@@ -2023,7 +1954,6 @@ void Editor::buildLogicalInstruments()
             newInst.piece = DrumKitView::pieceForName(rawName);
             if (newInst.piece == KitPiece::count)
                 newInst.piece = DrumKitView::pieceForName(parentName);
-            newInst.outputBus = sampler.getInstrumentBus(i);
             newInst.zones.push_back({i, zoneName});
             logicalInstruments.push_back(newInst);
         }
@@ -2058,7 +1988,6 @@ void Editor::syncMinimalGridItems()
         MinimalInstrumentGrid::Item item;
         item.name = inst.name;
         item.zoneCount = static_cast<int>(inst.zones.size());
-        item.outputBus = inst.outputBus;
 
         int samplerIdx = -1;
         if (!inst.zones.empty())
@@ -2146,7 +2075,6 @@ void Editor::selectLogicalInstrument(int index)
 
     selectedLogicalIndex = juce::jlimit(0, static_cast<int>(logicalInstruments.size()) - 1, index);
     instSelectorButton.setInstrumentName(logicalInstruments[selectedLogicalIndex].name);
-    outBusButton.setBusIndex(logicalInstruments[selectedLogicalIndex].outputBus);
 
     rebuildZoneButtons();
     selectZone(selectedLogicalIndex, logicalInstruments[selectedLogicalIndex].selectedZoneIndex, false);
@@ -2244,7 +2172,6 @@ void Editor::updateInstrumentDisplay()
 
     const auto &inst = logicalInstruments[selectedLogicalIndex];
     instSelectorButton.setInstrumentName(inst.name);
-    outBusButton.setBusIndex(inst.outputBus);
 
     const int samplerIdx = getActiveSamplerIndex();
     if (samplerIdx >= 0)
@@ -2572,9 +2499,8 @@ void Editor::resized()
         const int innerW = panelW - innerPad * 2;
 
         instSelectorButton.setBounds(panelX + innerPad, panelY + 26, innerW, 28);
-        outBusButton.setBounds(panelX + innerPad, panelY + 58, innerW, 22);
 
-        const int zoneBoxY = panelY + 88;
+        const int zoneBoxY = panelY + 62;
         const int zoneInnerPad = 8;
         const int zoneHeaderH = 18;
         const int zoneButtonsY = zoneBoxY + zoneHeaderH + 4;
@@ -2755,11 +2681,8 @@ void Editor::resized()
     // Selector button
     instSelectorButton.setBounds(panelX + 14, panelY + 52, panelW - 28, 28);
 
-    // Output bus button
-    outBusButton.setBounds(panelX + 14, panelY + 84, panelW - 28, 24);
-
     // Zone buttons layout (2 columns grid)
-    const int zoneY = panelY + 114;
+    const int zoneY = panelY + 88;
     const int zoneW = (panelW - 28 - 6) / 2;
     const int zoneH = 24;
     const int zoneGap = 4;

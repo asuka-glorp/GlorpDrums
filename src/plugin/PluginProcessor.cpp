@@ -315,13 +315,10 @@ void PluginProcessor::loadKit(const juce::String &drumkitPath)
     {
         float levelNorm = 0.5f; // default 1.0f (0.5 * 2.0f)
         float panNorm = 0.5f;   // default 0.0f (0.5 * 2.0f - 1.0f)
-        int busIdx = (i < audioEngine.getSampler().numInstruments()) ? audioEngine.getSampler().getInstrumentBus(i)
-                                                                     : std::min(i, 15);
 
         if (currentKit.isNativeGlorpKit && i < static_cast<int>(currentKit.instruments.size()))
         {
             const auto &inst = currentKit.instruments[static_cast<size_t>(i)];
-            busIdx = std::clamp(inst.outputBus, 0, 15);
 
             auto itL = currentKit.factoryInstrumentLevels.find(inst.logicalName);
             if (itL == currentKit.factoryInstrumentLevels.end())
@@ -344,8 +341,6 @@ void PluginProcessor::loadKit(const juce::String &drumkitPath)
             parameterManager.instrumentPitchParams[static_cast<size_t>(i)]->setValueNotifyingHost(0.5f);
         if (i < static_cast<int>(parameterManager.instrumentDynamicsParams.size()))
             parameterManager.instrumentDynamicsParams[static_cast<size_t>(i)]->setValueNotifyingHost(0.5f);
-        if (i < static_cast<int>(parameterManager.instrumentBusParams.size()))
-            parameterManager.instrumentBusParams[static_cast<size_t>(i)]->setValueNotifyingHost(busIdx / 15.0f);
     }
 
     listeners.call(&Listener::kitChanged);
@@ -480,6 +475,9 @@ void PluginProcessor::setStateInformation(const void *data, int sizeInBytes)
 
     auto kitPath = xml->getStringAttribute("kit");
 
+    if (kitPath.isNotEmpty() && kitPath != currentKitPath)
+        loadKit(kitPath);
+
     if (xml->hasAttribute("hiHatMode"))
     {
         const int modeInt = xml->getIntAttribute("hiHatMode", 0);
@@ -507,21 +505,10 @@ void PluginProcessor::setStateInformation(const void *data, int sizeInBytes)
         }
     }
 
-    if (kitPath.isNotEmpty() && kitPath != currentKitPath)
-    {
-        loadKit(kitPath);
-        if (auto *map = xml->getChildByName("MidiMap"))
-            getMidiMap().importXml(*map);
-        listeners.call(&Listener::kitChanged);
-        listeners.call(&Listener::parametersChanged);
-    }
-    else
-    {
-        if (auto *map = xml->getChildByName("MidiMap"))
-            getMidiMap().importXml(*map);
-        listeners.call(&Listener::kitChanged);
-        listeners.call(&Listener::parametersChanged);
-    }
+    if (auto *map = xml->getChildByName("MidiMap"))
+        getMidiMap().importXml(*map);
+    listeners.call(&Listener::kitChanged);
+    listeners.call(&Listener::parametersChanged);
 }
 
 //==============================================================================

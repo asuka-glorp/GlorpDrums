@@ -123,26 +123,24 @@ int main()
     }
     std::cout << "All 16 output buses verified active by default (Out 1/2 through Out 31/32)!\n";
 
-    // 2b. Verify audio rendering multi-out routing
+    // 2b. Verify microphone-based multi-out routing (Mixer tab mic output buses)
     {
         auto& pSampler = processor.getSampler();
         pSampler.setMultiOutMode (true);
 
         std::cout << "Processor kit loaded: " << pSampler.numInstruments()
-                  << " instruments (Inst 0: " << pSampler.instrumentName (0)
-                  << ", Inst 1: " << pSampler.instrumentName (1) << ")\n";
+                  << " instruments, " << pSampler.numMicStrips() << " mic strips\n";
 
-        if (pSampler.numInstruments() >= 2)
+        if (pSampler.numInstruments() >= 2 && pSampler.numMicStrips() >= 2)
         {
-            // Assign Inst 0 to Bus 0 (Out 1/2), and Inst 1 to Bus 1 (Out 3/4)
-            pSampler.setInstrumentBus (0, 0);
-            pSampler.setInstrumentBus (1, 1);
-
             // Allocate 4 channels (2 stereo pairs: Out 1/2 and Out 3/4)
             std::vector<float> ch0 (512, 0.0f), ch1 (512, 0.0f), ch2 (512, 0.0f), ch3 (512, 0.0f);
             float* out4[4] = { ch0.data(), ch1.data(), ch2.data(), ch3.data() };
 
-            // Trigger Inst 1 (assigned to Bus 1 -> Out 3/4)
+            // 1) Route all mic strips to Bus 1 (Out 3/4) -> clean separation with zero bleed on Out 1/2
+            for (int m = 0; m < pSampler.numMicStrips(); ++m)
+                pSampler.setMicOutputBus (m, 1);
+
             pSampler.allNotesOff();
             pSampler.noteOn (1, 1.0f, pSampler.currentSamplePosition());
             pSampler.render (out4, 4, 512);
@@ -156,14 +154,16 @@ int main()
                                                      std::abs (ch3[static_cast<size_t> (i)])));
             }
 
-            std::cout << "Inst 1 on Out 3/4 -> Peak Out 1/2: " << peak12
+            std::cout << "All mics on Out 3/4 -> Peak Out 1/2: " << peak12
                       << ", Peak Out 3/4: " << peak34 << "\n";
             assert (peak34 > 0.001f);
-            assert (peak12 == 0.0f); // Clean separation: zero bleed to Out 1/2!
+            assert (peak12 == 0.0f);
 
-            // Trigger Inst 0 (assigned to Bus 0 -> Out 1/2)
+            // 2) Route Mic 0 to Out 1/2 and Mic 1 to Out 3/4 -> split across both buses simultaneously!
+            pSampler.setMicOutputBus (0, 0);
+            pSampler.setMicOutputBus (1, 1);
             pSampler.allNotesOff();
-            pSampler.noteOn (0, 1.0f, pSampler.currentSamplePosition());
+            pSampler.noteOn (1, 1.0f, pSampler.currentSamplePosition());
             pSampler.render (out4, 4, 512);
 
             peak12 = 0.0f;
@@ -175,24 +175,28 @@ int main()
                 peak34 = std::max (peak34, std::max (std::abs (ch2[static_cast<size_t> (i)]),
                                                      std::abs (ch3[static_cast<size_t> (i)])));
             }
-
-            std::cout << "Inst 0 on Out 1/2 -> Peak Out 1/2: " << peak12
+            std::cout << "Split mics (Mic0->1/2, Mic1->3/4) -> Peak Out 1/2: " << peak12
                       << ", Peak Out 3/4: " << peak34 << "\n";
             assert (peak12 > 0.001f);
-            assert (peak34 == 0.0f); // Clean separation: zero bleed to Out 3/4!
+            assert (peak34 > 0.001f);
 
-            // Test stereo fold-down when host only provides 2 channels
+            // 3) Test stereo fold-down when host only provides 2 channels (all mics set to Bus 1)
+            for (int m = 0; m < pSampler.numMicStrips(); ++m)
+                pSampler.setMicOutputBus (m, 1);
             pSampler.allNotesOff();
             float* out2[2] = { ch0.data(), ch1.data() };
-            // Trigger Inst 1 (bus 1), but host only passed 2 channels
             pSampler.noteOn (1, 1.0f, pSampler.currentSamplePosition());
             pSampler.render (out2, 2, 512);
             peak12 = 0.0f;
             for (int i = 0; i < 512; ++i)
                 peak12 = std::max (peak12, std::max (std::abs (ch0[static_cast<size_t> (i)]),
                                                      std::abs (ch1[static_cast<size_t> (i)])));
-            std::cout << "Stereo fold-down for Inst 1 on 2-ch host -> Peak Out 1/2: " << peak12 << "\n";
-            assert (peak12 > 0.001f); // Folds down gracefully without crashing or dropping audio!
+            std::cout << "Stereo fold-down for Bus-1 mics on 2-ch host -> Peak Out 1/2: " << peak12 << "\n";
+            assert (peak12 > 0.001f);
+
+            // Restore all mics to Main Out 1/2 for subsequent tests
+            for (int m = 0; m < pSampler.numMicStrips(); ++m)
+                pSampler.setMicOutputBus (m, 0);
         }
     }
 

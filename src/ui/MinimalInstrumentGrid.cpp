@@ -273,15 +273,6 @@ void MinimalInstrumentGrid::GridContent::paint(juce::Graphics &g)
                                                       : t.inkSoft.withAlpha(0.35f));
         g.fillEllipse(ledRect);
 
-        // Out bus subtle label next to LED
-        g.setFont(uiFont(9.5f).boldened());
-        g.setColour(t.inkSoft);
-        const auto outText = "OUT " + juce::String(item.outputBus * 2 + 1) + "-" + juce::String(item.outputBus * 2 + 2);
-        g.drawText(outText,
-                   juce::Rectangle<float>(ledRect.getRight() + 6.0f, topRow.getY(), 64.0f, topH),
-                   juce::Justification::centredLeft,
-                   false);
-
         // MIDI note pill on top right
         if (item.midiNoteText.isNotEmpty())
         {

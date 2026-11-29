@@ -134,16 +134,6 @@ void AudioEngine::render(float *const *busOutputs,
             cachedPitch[idx] = newPitch;
             cachedDynamics[idx] = newDynamics;
         }
-
-        if (i < static_cast<int>(parameterManager.instrumentBusParams.size()))
-        {
-            const int newBus = parameterManager.instrumentBusParams[idx]->getIndex();
-            if (!hasCachedParams || newBus != cachedBus[idx])
-            {
-                sampler.setInstrumentBus(i, newBus);
-                cachedBus[idx] = newBus;
-            }
-        }
     }
 
     hasCachedParams = true;

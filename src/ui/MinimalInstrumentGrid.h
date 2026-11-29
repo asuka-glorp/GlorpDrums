@@ -22,7 +22,6 @@ class MinimalInstrumentGrid : public juce::Component
         juce::String activeZoneName;
         juce::String midiNoteText;
         int zoneCount = 1;
-        int outputBus = 0;
         float hitLevel = 0.0f;
         float peakFlash = 0.0f;
     };

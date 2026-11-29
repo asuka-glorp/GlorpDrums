@@ -204,11 +204,11 @@ bool Sampler::loadKit(DrumKit kit, juce::String &error)
 
     for (int i = 0; i < instrumentCount; ++i)
     {
+        // Output bus routing is owned exclusively by per-microphone mixer strips.
+        instrumentBuses[static_cast<size_t>(i)] = 0;
+
         if (kit.isNativeGlorpKit)
         {
-            instrumentBuses[static_cast<size_t>(i)] =
-                std::clamp(kit.instruments[static_cast<size_t>(i)].outputBus, 0, 15);
-
             const auto &inst = kit.instruments[static_cast<size_t>(i)];
             auto itL = kit.factoryInstrumentLevels.find(inst.logicalName);
             if (itL == kit.factoryInstrumentLevels.end())
@@ -221,28 +221,6 @@ bool Sampler::loadKit(DrumKit kit, juce::String &error)
                 itP = kit.factoryInstrumentPans.find(inst.name);
             if (itP != kit.factoryInstrumentPans.end())
                 channelParams[static_cast<size_t>(i)].pan = itP->second;
-        }
-        else
-        {
-            const auto n = instruments_[static_cast<size_t>(i)].name.toLowerCase();
-            if (n.contains("kick") || n.contains("kdrum"))
-                instrumentBuses[static_cast<size_t>(i)] = 0; // Bus 1: Ch 1-2
-            else if (n.contains("snare") || n.contains("rimclick") || n.contains("rimshot"))
-                instrumentBuses[static_cast<size_t>(i)] = 1; // Bus 2: Ch 3-4
-            else if (n.contains("hihat") || n.contains("hh"))
-                instrumentBuses[static_cast<size_t>(i)] = 2; // Bus 3: Ch 5-6
-            else if (n.contains("tom1") || n.contains("hightom"))
-                instrumentBuses[static_cast<size_t>(i)] = 3; // Bus 4: Ch 7-8
-            else if (n.contains("tom2") || n.contains("midtom"))
-                instrumentBuses[static_cast<size_t>(i)] = 4; // Bus 5: Ch 9-10
-            else if (n.contains("ftom") || n.contains("floor"))
-                instrumentBuses[static_cast<size_t>(i)] = 5; // Bus 6: Ch 11-12
-            else if (n.contains("ride"))
-                instrumentBuses[static_cast<size_t>(i)] = 6; // Bus 7: Ch 13-14
-            else if (n.contains("crash") || n.contains("cymbal") || n.contains("splash") || n.contains("china"))
-                instrumentBuses[static_cast<size_t>(i)] = 7; // Bus 8: Ch 15-16
-            else
-                instrumentBuses[static_cast<size_t>(i)] = std::min(i, 15);
         }
     }
 
@@ -1414,14 +1392,6 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
             v.startSkip = std::max<int64_t>(0, v.startSkip - numSamples);
             const bool fading = v.attackSamples > 0 && v.attackGain < 1.0f;
 
-            const int instBus = (v.instrument >= 0 && v.instrument < static_cast<int>(instrumentBuses.size()))
-                                    ? instrumentBuses[static_cast<size_t>(v.instrument)]
-                                    : 0;
-            const bool hasAuxBus = multiOutMode.load() && (instBus > 0) && (instBus < totalBuses)
-                                   && (output[instBus * 2] != nullptr) && (output[instBus * 2 + 1] != nullptr);
-            float *const auxDestL = hasAuxBus ? output[instBus * 2] : nullptr;
-            float *const auxDestR = hasAuxBus ? output[instBus * 2 + 1] : nullptr;
-
             for (int i = 0; i < numSamples; ++i)
             {
                 if (v.position >= static_cast<double>(hit.numFrames))
@@ -1486,39 +1456,10 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                         const float c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
                         const float sample = ((c3 * t + c2) * t + c1) * t + y1;
 
-                        const float effGain = gain;
-
-                        if (hasAuxBus)
-                        {
-                            float micLvlL = 1.0f, micLvlR = 1.0f;
-                            if (micIdx < numMics)
-                            {
-                                const auto &mp = micChannels[static_cast<size_t>(micIdx)]->params;
-                                float mPanL = 1.0f, mPanR = 1.0f;
-                                if (mp.pan < 0.0f)
-                                {
-                                    mPanL = 1.0f;
-                                    mPanR = 1.0f + mp.pan;
-                                }
-                                else if (mp.pan > 0.0f)
-                                {
-                                    mPanL = 1.0f - mp.pan;
-                                    mPanR = 1.0f;
-                                }
-                                const float phase = mp.phaseInvert ? -1.0f : 1.0f;
-                                micLvlL = mp.level * mPanL * phase;
-                                micLvlR = mp.level * mPanR * phase;
-                            }
-                            auxDestL[i] += sample * channelRef.gainL * instGainL * effGain * micLvlL;
-                            auxDestR[i] += sample * channelRef.gainR * instGainR * effGain * micLvlR;
-                        }
-                        else
-                        {
-                            micScratchL[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
-                                sample * channelRef.gainL * instGainL * effGain;
-                            micScratchR[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
-                                sample * channelRef.gainR * instGainR * effGain;
-                        }
+                        micScratchL[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
+                            sample * channelRef.gainL * instGainL * gain;
+                        micScratchR[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
+                            sample * channelRef.gainR * instGainR * gain;
                     }
                 }
                 else
@@ -1528,41 +1469,12 @@ void Sampler::render(float *const *output, int numOutputChannels, int numSamples
                     for (const auto &channelRef : hit.channels)
                     {
                         const int micIdx = std::clamp(channelRef.kitChannelIndex, 0, numMics - 1);
-
                         const float sample = channelRef.handle.readSample(pos, channelRef.channel);
-                        const float effGain = gain;
 
-                        if (hasAuxBus)
-                        {
-                            float micLvlL = 1.0f, micLvlR = 1.0f;
-                            if (micIdx < numMics)
-                            {
-                                const auto &mp = micChannels[static_cast<size_t>(micIdx)]->params;
-                                float mPanL = 1.0f, mPanR = 1.0f;
-                                if (mp.pan < 0.0f)
-                                {
-                                    mPanL = 1.0f;
-                                    mPanR = 1.0f + mp.pan;
-                                }
-                                else if (mp.pan > 0.0f)
-                                {
-                                    mPanL = 1.0f - mp.pan;
-                                    mPanR = 1.0f;
-                                }
-                                const float phase = mp.phaseInvert ? -1.0f : 1.0f;
-                                micLvlL = mp.level * mPanL * phase;
-                                micLvlR = mp.level * mPanR * phase;
-                            }
-                            auxDestL[i] += sample * channelRef.gainL * instGainL * effGain * micLvlL;
-                            auxDestR[i] += sample * channelRef.gainR * instGainR * effGain * micLvlR;
-                        }
-                        else
-                        {
-                            micScratchL[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
-                                sample * channelRef.gainL * instGainL * effGain;
-                            micScratchR[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
-                                sample * channelRef.gainR * instGainR * effGain;
-                        }
+                        micScratchL[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
+                            sample * channelRef.gainL * instGainL * gain;
+                        micScratchR[static_cast<size_t>(micIdx)][static_cast<size_t>(i)] +=
+                            sample * channelRef.gainR * instGainR * gain;
                     }
                 }
 

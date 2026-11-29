@@ -66,7 +66,6 @@ class Editor
         KitPiece piece {KitPiece::count};
         std::vector<ZoneInfo> zones;
         int selectedZoneIndex = 0;
-        int outputBus = 0;
     };
 
     const std::vector<LogicalInstrument> &getLogicalInstruments() const noexcept { return logicalInstruments; }
@@ -183,28 +182,6 @@ class Editor
 
       private:
         juce::String currentName {"NO KIT LOADED"};
-        Theme theme = Theme::sketch();
-    };
-
-    class OutputBusButton : public juce::Button
-    {
-      public:
-        OutputBusButton() : juce::Button("outBus") {}
-        void setBusIndex(int busIdx)
-        {
-            currentBus = busIdx;
-            repaint();
-        }
-        int getBusIndex() const noexcept { return currentBus; }
-        void setTheme(const Theme &t)
-        {
-            theme = t;
-            repaint();
-        }
-        void paintButton(juce::Graphics &g, bool isHover, bool isDown) override;
-
-      private:
-        int currentBus = 0;
         Theme theme = Theme::sketch();
     };
 
@@ -360,7 +337,6 @@ class Editor
 
     // Left Panel: "INSTRUMENT SETTINGS"
     InstrumentSelectorButton instSelectorButton;
-    OutputBusButton outBusButton;
 
     std::vector<std::unique_ptr<ZoneButton>> zoneButtons;
 
